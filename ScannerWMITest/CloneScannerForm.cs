@@ -1,7 +1,7 @@
 /*******************************************************************************
 * FILENAME: CloneScannerForm.cs
 *
-* ©2016 Symbol Technologies LLC. All rights reserved.
+* Â©2016 Symbol Technologies LLC. All rights reserved.
 *
 * DESCRIPTION: Implements cloning functionality of WMI Test Utility
 *
@@ -33,7 +33,7 @@ using System.Threading;
 namespace WMI_Tester
 {
 	/// <summary>
-    /// Summary description for CloneScannerForm.
+    /// Wizard form that allows the user to select target scanners and push cloned settings to them.
 	/// </summary>
 	public class frmCloneWiz : System.Windows.Forms.Form
 	{
@@ -221,52 +221,52 @@ namespace WMI_Tester
 
         private void CloneScannerForm_Load(object sender, System.EventArgs e)
 		{
-			//ParentForm.
+            // Reserved for future initialization on form load
 		}
 
 		private void cmdSASM_Click(object sender, System.EventArgs e)
 		{
-			for (int i=0;i<chkLstScanners.Items.Count;i++)
+			for (int index = 0; index < chkLstScanners.Items.Count; index++)
 			{
-				if (chkLstScanners.Items[i].ToString().IndexOf(strWizModel)==0)
+				if (chkLstScanners.Items[index].ToString().IndexOf(strWizModel) == 0)
 				{
-					chkLstScanners.SetItemChecked(i,true);
+					chkLstScanners.SetItemChecked(index,true);
 				}
 				else
 				{
-					chkLstScanners.SetItemChecked(i,false);
+					chkLstScanners.SetItemChecked(index,false);
 				}
 			}
 		}
 
 		private void cmdSAAM_Click(object sender, System.EventArgs e)
 		{
-			for (int i=0;i<chkLstScanners.Items.Count;i++)
+			for (int index = 0; index < chkLstScanners.Items.Count; index++)
 			{
-				chkLstScanners.SetItemChecked(i,true);
+				chkLstScanners.SetItemChecked(index,true);
 			}
 		}
 
 		private void cmdCA_Click(object sender, System.EventArgs e)
 		{
-			for (int i=0;i<chkLstScanners.Items.Count;i++)
+            for (int index = 0; index < chkLstScanners.Items.Count; index++)
 			{
-				chkLstScanners.SetItemChecked(i,false);
+                chkLstScanners.SetItemChecked(index, false);
 			}
 		}
 
 		private void cmdStartClone_Click(object sender, System.EventArgs e)
 		{
 			btnClose.Enabled=false;
-			for (int i=0;i<chkLstScanners.Items.Count;i++)
+			for (int index = 0; index < chkLstScanners.Items.Count; index++)
 			{
-				if (chkLstScanners.GetItemChecked(i)==true)
+				if (chkLstScanners.GetItemChecked(index)==true)
 				{
-					intCurrentScan=i;
-					Thread clnThread=new Thread(new ThreadStart(cloneThread ));
-					clnThread.Name="Clone_" + i.ToString();
-					clnThread.Start();
-					while (intCurrentScan==i)
+					intCurrentScan = index;
+					Thread threadClone = new Thread(new ThreadStart(CloneManagementThread ));
+					threadClone.Name = "Clone_" + index.ToString();
+					threadClone.Start();
+					while (intCurrentScan == index)
 					{
 						Thread.Sleep(10);
 					}
@@ -275,12 +275,12 @@ namespace WMI_Tester
 			btnClose.Enabled=true;
 		}
 
-        private void upDateMgmt(string strIn)
+        private void UpdateManagementResults(string strIn)
         {
             if (this.txtOutMgmt.InvokeRequired)
             {
-                SetTextCallback d = new SetTextCallback(upDateMgmt);
-                this.Invoke(d, new object[] { strIn });
+                SetTextCallback callback = new SetTextCallback(UpdateManagementResults);
+                this.Invoke(callback, new object[] { strIn });
             }
             else
             {
@@ -288,7 +288,7 @@ namespace WMI_Tester
             }
         }
 
-		private void cloneThread()
+		private void CloneManagementThread()
 		{
 			string strCurItem=chkLstScanners.Items[intCurrentScan].ToString();
 			string strWizPartNumber=strCurItem.Substring(0,strCurItem.IndexOf("\\"));
@@ -296,52 +296,35 @@ namespace WMI_Tester
 			intCurrentScan++;
 			try
 			{
-				upDateMgmt("\r\n" + "Start Cloning: " + strWizSerialNumber + " on Thread " + Thread.CurrentThread.Name);
-                ManagementObject o = new ManagementObject();
-                o.Scope = mgmtScope;
-                o.Path = new ManagementPath("Symbol_BarcodeScanner.PartNumber='" + strWizPartNumber + "',SerialNumber='" + strWizSerialNumber + "'");
+				UpdateManagementResults("\r\n" + "Start Cloning: " + strWizSerialNumber + " on Thread " + Thread.CurrentThread.Name);
+                ManagementObject mgmtObject = new ManagementObject();
+                mgmtObject.Scope = mgmtScope;
+                mgmtObject.Path = new ManagementPath("Symbol_BarcodeScanner.PartNumber='" + strWizPartNumber + "',SerialNumber='" + strWizSerialNumber + "'");
               
                 // Create ManagementBaseObject and get the parameters to the Method "StoreAttributes"
-				ManagementBaseObject inParams = o.GetMethodParameters("StoreAttributes");
+				ManagementBaseObject inParams = mgmtObject.GetMethodParameters("StoreAttributes");
 
 				// Populate the parameter "attributeSettings" with the content of the clipboard
                 inParams["attributeSettings"] = strParameters; //Clipboard.GetDataObject().ToString(); // (string)Clipboard.GetDataObject().GetData(DataFormats.Text).ToString();
 
 				// Invoke the method "StoreAttributes" and retrieve the Result
-				ManagementBaseObject outparams = o.InvokeMethod("StoreAttributes", inParams, null);
+				ManagementBaseObject outparams = mgmtObject.InvokeMethod("StoreAttributes", inParams, null);
 
 				// Update Management Textbox				
-				upDateMgmt("\r\n\r\n" + "Cloning Done: " + strWizSerialNumber + " on Thread " + Thread.CurrentThread.Name );
-				upDateMgmt("\r\n" + "Return Value: " );
+				UpdateManagementResults("\r\n\r\n" + "Cloning Done: " + strWizSerialNumber + " on Thread " + Thread.CurrentThread.Name );
+				UpdateManagementResults("\r\n" + "Return Value: " );
 
-				// Display Return value
+				// Display return value
 				string strRet = outparams["ReturnValue"].ToString();
-				upDateMgmt(strRet);
-				if (strRet.Equals("0"))         // ReturnValue=0 means the method invoked succesfully
-				{
-//					lblCloneStatus.ForeColor = Color.Blue;
-//					lblCloneStatus.Text = "Succeeded";
-				}
-				else                            // Method failed
-				{
-//					lblCloneStatus.ForeColor = Color.Red;
-//					lblCloneStatus.Text = "Failed";
-				}
+				UpdateManagementResults(strRet);				
 			}
-				// ManagementException Exception Handler
-				// Invoked if the Scanner is not connected to the system at the time command is executed.
-            catch (ManagementException err)
+            catch (ManagementException ex)
             {
-                MessageBox.Show("Error: " + err.Message.ToString() + "\nCheck if the Scanner is still connected.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-//				lblCloneStatus.ForeColor = Color.Red;
-//				lblCloneStatus.Text = "Failed";
+                MessageBox.Show("Error: " + ex.Message + "\nCheck if the Scanner is still connected.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-                // Generic Exception Handler
-            catch (Exception err)
+            catch (Exception ex)
             {
-                MessageBox.Show("Unknown Error: " + err.Message.ToString());
-//				lblCloneStatus.ForeColor = Color.Red;
-//				lblCloneStatus.Text = "Failed";
+                MessageBox.Show("Unknown Error: " + ex.Message);
             }
 		}
 
