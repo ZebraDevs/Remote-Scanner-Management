@@ -1,7 +1,7 @@
 /*******************************************************************************
 * FILENAME: MainForm.cs
 *
-* ©2016 Symbol Technologies LLC. All rights reserved.
+* Â©2016 Symbol Technologies LLC. All rights reserved.
 *
 * DESCRIPTION: Implements a utility for testing Symbol_BarcodeScanner WMI class
 *
@@ -14,6 +14,9 @@
 * EDIT HISTORY:
 *
 ********************************************************************************/
+/*
+ * 
+ */
 
 using System;
 using System.Drawing;
@@ -117,17 +120,18 @@ namespace WMI_Tester
 
         private StringCollection partCollection = new StringCollection();
         private StringCollection serialCollection = new StringCollection();
-
-        private string strScanCount = "0";						
+					
         private string strPartNumber = "";						
         private string strSerialNumber = "";					
         private string strComputer;								
        
-        private int no_of_Scanners = 0;							
-        private bool blnDiscovered = false;						
+        private int iScannerCount = 0;
         private string strLastModel = "";						
-        enum RetrieveMethod { Quickset = 1, Clone = 2 };
-       
+        enum RetrieveMethod 
+        { 
+            Quickset = 1, 
+            Clone = 2 
+        };
        
         static private frmMain instance;
 
@@ -141,7 +145,7 @@ namespace WMI_Tester
         private ManagementObjectSearcher objSearcher = null;
         private Label label1;  
       
-        bool blnConnected = false;
+        bool blsConnected = false;
 
         // Main Entry point to the Form
         public frmMain()
@@ -750,8 +754,9 @@ namespace WMI_Tester
             // 
             // lstProperties
             // 
-            this.lstProperties.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
-                        | System.Windows.Forms.AnchorStyles.Left)));
+            this.lstProperties.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left)));
+            this.lstProperties.ItemHeight = 16;
             this.lstProperties.Location = new System.Drawing.Point(112, 30);
             this.lstProperties.Name = "lstProperties";
             this.lstProperties.SelectionMode = System.Windows.Forms.SelectionMode.MultiExtended;
@@ -798,8 +803,8 @@ namespace WMI_Tester
             this.MinimumSize = new System.Drawing.Size(802, 634);
             this.Name = "frmMain";
             this.Text = "Scanner WMI Test";
-            this.Load += new System.EventHandler(this.frmMain_Load);
             this.Closing += new System.ComponentModel.CancelEventHandler(this.MainForm_Closing);
+            this.Load += new System.EventHandler(this.frmMain_Load);
             groupBoxCloning.ResumeLayout(false);
             this.groupBoxDiscover.ResumeLayout(false);
             this.groupBoxDiscover.PerformLayout();
@@ -817,6 +822,7 @@ namespace WMI_Tester
 
         }
         #endregion
+
         // Main Entry point the Application
         [STAThread]
         static void Main()
@@ -833,7 +839,7 @@ namespace WMI_Tester
 
         private void btnConnect_Click(object sender, EventArgs e)
         {
-            blnConnected = false;
+            blsConnected = false;
             Cursor.Current = Cursors.WaitCursor;
             ClearAllEx();
 
@@ -853,12 +859,12 @@ namespace WMI_Tester
             }
             catch (Exception)
             {
-                string errmsg = "Failed to connect\r\n\r\nPossible Reasons:\r\n"
+                string strErrorMsg = "Failed to connect\r\n\r\nPossible Reasons:\r\n"
                 + "- Host Name or IP Address may be incorrect\r\n"
                 + "- Currently logged-on user credentials may not be sufficient\r\n"
                 + "- Firewall group policies of remote host may not be configured";
-                string errcap = "Connection Error";
-                MessageBox.Show(errmsg, errcap, MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+                string strErrorCap = "Connection Error";
+                MessageBox.Show(strErrorMsg, strErrorCap, MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
                 lblConnStatus.Text = "Not Connected";
                 this.Update();
                 Cursor.Current = Cursors.Arrow;
@@ -867,7 +873,7 @@ namespace WMI_Tester
 
             StopEventListeners();
 
-            // Subscribe for Disovery Events
+            // Subscribe for Discovery Events
             EventQuery query = new EventQuery("SELECT * FROM SymbScnrDiscoveryEvent");
             discEventHandler = new DiscoveryEventHandler(ref instance);
             discEvWatcher = new ManagementEventWatcher(mgmtScope, query);
@@ -897,7 +903,7 @@ namespace WMI_Tester
             if (Init())
             {
                 lblConnStatus.Text = "Connected";
-                blnConnected = true;
+                blsConnected = true;
                 ControlFocus(true, groupBoxDiscover.Name);
             }
             else
@@ -914,12 +920,17 @@ namespace WMI_Tester
             Cursor.Current = Cursors.Arrow;
         }
 
-        // Discover Button Click Event
-        // Implementation is in the Init() function
+        /// <summary>
+        /// Discovers the connected devices - event. Implementation in Discover().
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void btnDiscover_Click(object sender, System.EventArgs e)
         {
-            if (!blnConnected)
+            if (!blsConnected)
+            {
                 return;
+            }
             Discover();
         }
 
@@ -944,7 +955,7 @@ namespace WMI_Tester
             strPartNumber = "";
 
             // Initialize the variables
-            no_of_Scanners = 0;
+            iScannerCount = 0;
             lblDiscoverStatus.Text = "";
                      
             lblExecStatus.Text = "";
@@ -966,9 +977,10 @@ namespace WMI_Tester
             this.Update();
         }
 
-        //Init() Function
-        //Function used to enumurate the WMI directory and search for WMI Scanners and populate the Scanners
-        //Function is called when the "Discover" Button is clicked
+        /// <summary>
+        /// Enumerates the WMI namespace and searches for WMI Scanners, then populates the scanner list.
+        /// </summary>
+        /// <returns>Returns true if scanners were discovered without an issue.</returns>
         private bool Init()
         {
             lock (this)
@@ -979,14 +991,14 @@ namespace WMI_Tester
                     mgmtClass.Scope = mgmtScope;
                     mgmtClass.Path = new ManagementPath("Symbol_BarcodeScanner");
 
-                    // Enumurate Symbol_BarcodeScanner Management Class Methods and polutate the "Method" Listbox
+                    // Enumerate Symbol_BarcodeScanner Management Class Methods and populate the "Method" Listbox
                     foreach (MethodData mm in mgmtClass.Methods)
                     {
                         cmbMethod.Items.Add(mm.Name);
                     }
-                    cmbMethod.SelectedIndex = 0;    //Select the first Item in the Method Listbox
+                    cmbMethod.SelectedIndex = 0;    //Select the first item in the Method Listbox
 
-                    // Enumurate Management class properties and populate the "Properties" Listbox
+                    // Enumerate Management class properties and populate the "Properties" Listbox
                     foreach (PropertyData pp in mgmtClass.Properties)
                     {
                         lstProperties.Items.Add(pp.Name);
@@ -1002,12 +1014,14 @@ namespace WMI_Tester
             }
         }
 
+        /// <summary>
+        /// Discover the devices (scanners).
+        /// </summary>
         private void Discover()
         {
             lock (this)
             {
                 // Reset and setup controls on the form
-                blnDiscovered = false;
                 ClearAll();
                 UpdateDiscoverStatus("Discovering...");
 
@@ -1018,35 +1032,35 @@ namespace WMI_Tester
                     objSearcher = new ManagementObjectSearcher(mgmtScope,
                         new WqlObjectQuery("SELECT * FROM Symbol_BarcodeScanner"));
 
-                    // Enumurate the ManagementObjectSearcher and populate the PartNumber 
-                    //(Hidden) and Serial Number (Hidden) List Boxes
-                    foreach (ManagementObject mo in objSearcher.Get())
+                    // Enumerate the ManagementObjectSearcher and populate the PartNumber
+                    // (Hidden) and Serial Number (Hidden) List Boxes
+                    foreach (ManagementObject mgmtObject in objSearcher.Get())
                     {
-                        no_of_Scanners++;
+                        iScannerCount++;
                         // Extract Model number from the Partnumber
-                        string tempModel = mo["PartNumber"].ToString();
-                        if (tempModel.IndexOf("-") > 0)
+                        string strModelNumber = mgmtObject["PartNumber"].ToString();
+                        if (strModelNumber.IndexOf("-") > 0)
                         {
-                            tempModel = tempModel.Substring(0, tempModel.IndexOf("-"));
+                            strModelNumber = strModelNumber.Substring(0, strModelNumber.IndexOf("-"));
                         }
                         else
                         {
-                            if (tempModel.Length >= 7)
+                            if (strModelNumber.Length >= 7)
                             {
-                                tempModel = tempModel.Substring(0, 7);
+                                strModelNumber = strModelNumber.Substring(0, 7);
                             }
                         }
-                        partCollection.Add(mo["PartNumber"].ToString());
+                        partCollection.Add(mgmtObject["PartNumber"].ToString());
 
-                        serialCollection.Add(mo["SerialNumber"].ToString());
+                        serialCollection.Add(mgmtObject["SerialNumber"].ToString());
 
                         // Add Model number to the Model Listbox if it does not already contain the model number
-                        if (cmbModel.Items.Contains(tempModel) == false)
+                        if (cmbModel.Items.Contains(strModelNumber) == false)
                         {
-                            cmbModel.Items.Add(tempModel);
+                            cmbModel.Items.Add(strModelNumber);
                         }
                     }
-                    if (no_of_Scanners > 0)
+                    if (iScannerCount > 0)
                     {
                         strComputer = txtComputer.Text.Trim();
                         cmbModel.Enabled = true;
@@ -1063,15 +1077,17 @@ namespace WMI_Tester
 
                     // Select the first Model. Used to fire the cmdModel_SelectedIndexChanged event to
                     if (cmbModel.Items.Count > 0)
+                    {
                         cmbModel.SelectedIndex = 0;
-
-                    if (no_of_Scanners == 1)
-                    {
-                        lblDiscoverStatus.Text = no_of_Scanners.ToString() + " Scanner Found";
                     }
-                    else if (no_of_Scanners > 1)
+
+                    if (iScannerCount == 1)
                     {
-                        lblDiscoverStatus.Text = no_of_Scanners.ToString() + " Scanners Found";
+                        lblDiscoverStatus.Text = iScannerCount.ToString() + " Scanner Found";
+                    }
+                    else if (iScannerCount > 1)
+                    {
+                        lblDiscoverStatus.Text = iScannerCount.ToString() + " Scanners Found";
                     }
                     else
                     {
@@ -1086,55 +1102,70 @@ namespace WMI_Tester
                 }
                 Cursor.Current = Cursors.Arrow;
             }
-
         }
 
-
-        // Method Combo Box Index Changed Event
-        // Used to clear and populate the the parameter listbox with the parameters applicable
-        // to the current Method
+        /// <summary>
+        /// Clears and repopulates the parameter listbox with the parameters applicable to the currently selected method.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void cmbMethod_SelectedIndexChanged(object sender, System.EventArgs e)
         {
             ClearStatus();
             UpdateParameters();
         }
 
-        //Execute Button Click Event
+        /// <summary>
+        /// Execute WMI queries - event.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void btnExecute_Click(object sender, System.EventArgs e)
         {
             ClearStatus();
             ExecuteWMI();
         }
 
-        // Clean up code executed before the form is closed. objSeacher is disposed prior to exiting
+        /// <summary>
+        /// Disposes objects gracefully before exiting the application.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void MainForm_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             StopEventListeners();
             if (objSearcher != null)
+            {
                 objSearcher.Dispose();
+            }
             Thread.Sleep(1000);
         }
 
-        // Property Button Click Event. 
-        // Implementation is done in the QueryProperties() Function
+        /// <summary>
+        /// Property query invoked via a button click. Implementation in QueryProperties().
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void btnGetProperty_Click(object sender, System.EventArgs e)
         {
             ClearStatus();
             QueryProperties();
         }
 
-
-        // Properties Listbox's Double Click Event
-        // Implementation is in the QueryProperties() Function
+        /// <summary>
+        /// Properties listbox invoked via a double-click event. Implementation in QueryProperties().
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void lstProperties_DoubleClick(object sender, System.EventArgs e)
         {
             QueryProperties();
         }
 
-        // Function QueryProperties()
-        // Called from the events lstProperties_DoubleClick and GetProperty_Click
-        // Used to query the current setting from the selected scanner for the property(ies)
-        // selected from the Properties List Box
+        /// <summary>
+        /// Called from the events lstProperties_DoubleClick and GetProperty_Click. Used to query the current setting from the selected 
+        /// scanner for the property(ies) selected from the Properties List Box.
+        /// </summary>
         private void QueryProperties()
         {
             if (this.lstProperties.SelectedItems.Count == 0)
@@ -1142,7 +1173,6 @@ namespace WMI_Tester
                 lblQueryStatus.ForeColor = Color.Blue;
                 lblQueryStatus.Text = "Select one or more properties and Try Again";
                 return;
-
             }
 
             try
@@ -1182,7 +1212,7 @@ namespace WMI_Tester
                     }
                 }
 
-                // Undate Status Textbox
+                // Update Status Textbox
                 lblQueryStatus.ForeColor = Color.Blue;
                 lblQueryStatus.Text = "Succeeded";
                 txtOutMgmt.AppendText("\r\n-----------------------------------------------------------------------------------------------------------\r\n");
@@ -1202,42 +1232,56 @@ namespace WMI_Tester
             }
         }
 
-        // Clear Button Event
-        // Used to clear the Management Data Textbox and the Barcode Data Textbox.
+        /// <summary>
+        /// Clear output results UI controls on a click event.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void btnClearOut_Click(object sender, System.EventArgs e)
         {
             txtOutMgmt.Clear();
             txtFirmwareProgress.Clear();
         }
 
-        // Retrieve Button Click Event
-        // Used to retrieve all the storeable attributes from the scanner's property list.
-        // Also populate the Quick Parameter Set Listbox with the configurable parameters.
+        /// <summary>
+        /// Used to retrieve all the storeable attributes from the scanner's property list. 
+        /// Also populate the Quick Parameter Set Listbox with the configurable parameters.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void btnRetrieve_Click(object sender, EventArgs e)
         {
             ClearStatus();
             RetrieveParameters(RetrieveMethod.Clone);
         }
 
-        // Push Button Click Event
-        // Used to push all the storeable attributes stored in the clipboard to the 
-        // selected Scanner
+        /// <summary>
+        /// Used to push all the storeable attributes stored in the clipboard to the selected Scanner. 
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void btnPush_Click(object sender, EventArgs e)
         {
             ClearStatus();
             OpenPushWindow();
         }
 
-        // SavetoFile Click Event
-        // Used to save the content in the clipboard to a user specified file.
-        // Can be used after retrieving the data from the scanner to clipboard to save the settings to a XML/text file
+        /// <summary>
+        /// Used to save the content in the clipboard to a user specified file. 
+        /// Can be used after retrieving the data from the scanner to clipboard to save the settings to a XML/text file.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void btnSaveToFile_Click(object sender, EventArgs e)
         {
             SaveSettingsToFile();
         }
 
-        // Quick Set Parameter List Box Index Change Event
-        // Used to change the values in the Value field based on the data type the selected parameter        
+        /// <summary>
+        /// Used to change the values in the Value field based on the data type the selected parameter. 
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void cmbQuickSet_SelectedIndexChanged(object sender, EventArgs e)
         {
             // Clear the Values field
@@ -1258,16 +1302,22 @@ namespace WMI_Tester
             cmbQuickSetVal.Text = cmbQuickSetData.Items[cmbQuickSet.SelectedIndex].ToString().Substring(cmbQuickSetData.Items[cmbQuickSet.SelectedIndex].ToString().IndexOf("_") + 1);
         }
 
-        // Set Quick Parameter Button Click Event
-        // Used to set a parameter in the Quick parameter List, Once the parameter and the value is given
+        /// <summary>
+        /// Used to set a parameter in the Quick parameter List, Once the parameter and the value is given 
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void btnSetPara_Click(object sender, EventArgs e)
         {
             ClearStatus();
             QuickSetParameter();
         }
 
-        // QuickSet_Click Event
-        // Used to inform the user to click 'Retieve' button to ppopulate the list if the list is empty
+        /// <summary>
+        /// Informs the user to click the 'Retrieve' button to populate the list if it is empty.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void cmbQuickSet_Click(object sender, EventArgs e)
         {
             if (cmbQuickSet.Items.Count < 1)
@@ -1276,14 +1326,17 @@ namespace WMI_Tester
             }
         }
 
-        // RetrieveFile Click Event
-        // Used to import scanner settings from a file to the clipboard.
+        /// <summary>
+        /// Used to import scanner settings from a file to the clipboard. 
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void btnRetrieveFile_Click(object sender, EventArgs e)
         {
             // Open Dialog Box Set up
             openFileDialogMain.Filter = "XML files (*.xml)|*.xml|txt files (*.txt)|*.txt|All files (*.*)|*.*";
-            // Check if the Configuration file path exsist and set the default path to it. 
-            // If the Configuration file path is not available set default path to current directory
+            // Check if the configuration file path exists and set the default path to it.
+            // If the configuration file path is not available, set default path to current directory
             if (System.IO.Directory.Exists(System.Environment.CurrentDirectory + "\\Saved Configuration Files"))
             {
                 openFileDialogMain.InitialDirectory = System.Environment.CurrentDirectory + "\\Saved Configuration Files";
@@ -1295,34 +1348,42 @@ namespace WMI_Tester
             openFileDialogMain.FilterIndex = 1;
             openFileDialogMain.RestoreDirectory = true;
 
-            // If user have selected a valid file and clicked OK button continue else exit event
+            // If user has selected a valid file and clicked OK button continue, else exit event
             if (openFileDialogMain.ShowDialog() == DialogResult.OK)
             {
                 if (System.IO.File.Exists(openFileDialogMain.FileName))
                 {
                     // Read content to a temporary string and copy the content to the clipboard
-                    String tempStr = "";
-                    StreamReader sr = new StreamReader(openFileDialogMain.FileName);
-                    tempStr += sr.ReadToEnd();
-                    sr.Close();
-                    Clipboard.SetDataObject(tempStr);
+                    string strTemp;
+                    using (StreamReader streamReader = new StreamReader(openFileDialogMain.FileName))
+                    {
+                        strTemp = streamReader.ReadToEnd();
+                    }
+                    Clipboard.SetDataObject(strTemp);
                     MessageBox.Show("Settings Copied to clipboard. Click 'Push' to send data to a scanner", "Success", MessageBoxButtons.OK);
                 }
             }
         }
 
-        // QuickSetRetrieve_Click event
-        // Used to get the quickset parameter list relevant to the current scanner
+        /// <summary>
+        /// Used to get the quickset parameter list relevant to the current scanner.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void btnQuickSetRetrieve_Click(object sender, EventArgs e)
         {
             ClearStatus();
             RetrieveParameters(RetrieveMethod.Quickset);
         }
 
-        // Main Form Load Event
+        /// <summary>
+        /// Initializes form tooltips on load.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void frmMain_Load(object sender, System.EventArgs e)
         {
-            // Initilized the toolTipMain control to display Tool Tips
+            // Initialize the toolTipMain control to display tool tips
             toolTipMain.SetToolTip(btnRetrieve, "Retrieve settings from scanner and save to clipboard");
             toolTipMain.SetToolTip(btnPush, "Program all settings in clipboard to scanner");
             toolTipMain.SetToolTip(btnRetrieveFile, "Retrieve settings from file and save to clipboard");
@@ -1333,74 +1394,72 @@ namespace WMI_Tester
             toolTipMain.SetToolTip(btnConnect, "Connect to localhost or remote computer");
         }
 
-        // Model Combobox index changed event
-        // Used to populate the serial numbers combobox with the serial numbers of the scanners 
-        // related to the model selected
+        /// <summary>
+        /// Used to populate the serial numbers combobox with the serial numbers of the scanners related to the model selected.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void cmbModel_SelectedIndexChanged(object sender, System.EventArgs e)
         {
             // Clear the Serial number combo box
             cmbSerialFiltered.Items.Clear();
-            // Enumurate the cmbPart combobox and add serial numbers relevant to the selected model
-            for (int i = 0; i < partCollection.Count; i++)
+            // Enumerate the cmbPart combobox and add serial numbers relevant to the selected model
+            for (int index = 0; index < partCollection.Count; index++)
             {
                 try
                 {
-                    if (partCollection[i].Substring(0, cmbModel.Text.Length) == cmbModel.Text)
+                    if (partCollection[index].Substring(0, cmbModel.Text.Length) == cmbModel.Text)
                     {
-                        cmbSerialFiltered.Items.Add(serialCollection[i]);
+                        cmbSerialFiltered.Items.Add(serialCollection[index]);
                     }
                 }
                 catch
-                {
-                    ;
+                {                   
                 }
             }
-            // Fire the SerialFiltered_SelectedIndexChanged event.
+            // Invoke the SerialFiltered_SelectedIndexChanged event.
             cmbSerialFiltered.SelectedIndex = 0;
         }
 
-        // SerialFiltered SelectedIndexChanged Event
-        // Used to get the firmware and date of manufacture of the selected scanner from the 
-        // Serial number combo box
+        /// <summary>
+        /// Used to get the firmware and date of manufacture of the selected scanner from the serial number.
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
         private void cmbSerialFiltered_SelectedIndexChanged(object sender, System.EventArgs e)
         {
-
-            int i = 0;
-            for (i = 0; i < partCollection.Count; i++)
+            int index = 0;
+            for (index = 0; index < partCollection.Count; index++)
             {
                 // Enumurate the SerialNumber and PartNumber hidden comboboxes and update the
                 // global variables strPartNumber and strSerialNumber
-
                 
                 // Make this check, since certain scanners have XXXXXXXXX as model
-                if (partCollection[i].Length < cmbModel.Text.Length)
+                if (partCollection[index].Length < cmbModel.Text.Length)
                 {   
                     continue;
                 }
 
-                if (serialCollection[i] == cmbSerialFiltered.Text.ToString() &&
-                    partCollection[i].Substring(0, cmbModel.Text.Length) == cmbModel.Text)
-
+                if (serialCollection[index] == cmbSerialFiltered.Text && partCollection[index].Substring(0, cmbModel.Text.Length) == cmbModel.Text)
                 {
                     // Update Global Variables         
-                    strPartNumber = partCollection[i].Trim();
-                    strSerialNumber = serialCollection[i].Trim();
+                    strPartNumber = partCollection[index].Trim();
+                    strSerialNumber = serialCollection[index].Trim();
                     this.Text = "Scanner WMI Test - " + strComputer + " - " + strPartNumber + " - " + strSerialNumber;    // Update the Form's Caption
-                    if (strLastModel != cmbModel.Text.ToString())
+                    if (strLastModel != cmbModel.Text)
                     {
                         cmbQuickSet.Items.Clear();
                         cmbQuickSetData.Items.Clear();
                         cmbQuickSetVal.Items.Clear();
-                        foreach (Control c in groupBoxQuickSet.Controls)
+                        foreach (Control ctrl in groupBoxQuickSet.Controls)
                         {
-                            if (c.Name != btnQuickSetRetrieve.Name)
+                            if (ctrl.Name != btnQuickSetRetrieve.Name)
                             {
-                                c.Enabled = false;
+                                ctrl.Enabled = false;
                             }
                         }
-                        strLastModel = cmbModel.Text.ToString();
+                        strLastModel = cmbModel.Text;
                     }
-                    blnDiscovered = true;
                     ClearStatus();
                     // Exit enumeration
                     break;
@@ -1412,74 +1471,70 @@ namespace WMI_Tester
 
             try
             {
-                ManagementObject o = new ManagementObject();
-                o.Scope = mgmtScope;
-                o.Path = new ManagementPath("Symbol_BarcodeScanner.PartNumber='" +
+                ManagementObject mgmtObject = new ManagementObject();
+                mgmtObject.Scope = mgmtScope;
+                mgmtObject.Path = new ManagementPath("Symbol_BarcodeScanner.PartNumber='" +
                    strPartNumber + "',SerialNumber='" + strSerialNumber + "'");
 
-                //// Check if the SerialNumber is equalant (Used to create an exception if the WMI Path is invalid)
-                // The exception is handled below
-                if (o["SerialNumber"].ToString() == strSerialNumber)
+                // Check if the SerialNumber is equivalent (used to raise an exception if the WMI Path is invalid);
+                // the exception is handled below
+                if (mgmtObject["SerialNumber"].ToString() == strSerialNumber)
                 {
                     // Get the Manufacture Date and Firmware Version	
-                    Object objVal = o.GetPropertyValue("DateOfManufacture");
+                    Object objVal = mgmtObject.GetPropertyValue("DateOfManufacture");
                     if (objVal != null)
                     {
                         txtDOM.Text = objVal.ToString();
                     }
-                    objVal = o.GetPropertyValue("FirmwareVersion");
+                    objVal = mgmtObject.GetPropertyValue("FirmwareVersion");
                     if (objVal != null)
                     {
                         txtFirmware.Text = objVal.ToString();
                     }
-                    objVal = o.GetPropertyValue("FirmwareUpdateStatus");
+                    objVal = mgmtObject.GetPropertyValue("FirmwareUpdateStatus");
                     if (objVal != null)
                     {
                         string fwupStatus = objVal.ToString();
                         if (fwupStatus.Contains("Progress"))
                         {
-                            objVal = o.GetPropertyValue("FirmwareUpdateBlockCount");
+                            objVal = mgmtObject.GetPropertyValue("FirmwareUpdateBlockCount");
                             string blocks = objVal.ToString();
-                            //txtFirmwareProgress.Text = "Progress - Block:" + blocks;
                             UpdateFirmwareDownloadProgress("Progress - Block:" + blocks);
                         }
                         else
                         {
-                            //txtFirmwareProgress.Text = fwupStatus;
                             UpdateFirmwareDownloadProgress(fwupStatus);
                         }
                     }
                 }
             }
-            // Generic Exception Handler
             catch (Exception)
             {
-                // Exception could occur if a scanner is disconnected while
-                // executing this function.
+                // Exception could occur if a scanner is disconnected while executing this function.
                 // Re-discover scanners
-               // this.BeginInvoke(new MethodInvoker(Discover));
-                serialCollection.RemoveAt(i) ;
-                partCollection.RemoveAt(i);
-                no_of_Scanners -= 1;
-                cmbSerialFiltered.Items.Remove(cmbSerialFiltered.Text.ToString());
+                serialCollection.RemoveAt(index) ;
+                partCollection.RemoveAt(index);
+                iScannerCount -= 1;
+                cmbSerialFiltered.Items.Remove(cmbSerialFiltered.Text);
                 cmbModel.SelectedIndex = 0;
                 cmbSerialFiltered.SelectedIndex = 0;
             }
             Cursor.Current = Cursors.Default;
         }
 
-        
+        /// <summary>
+        /// Updates parameters for the selected method.
+        /// </summary>
         private void UpdateParameters()
         {
-            ManagementBaseObject inparams = mgmtClass.GetMethodParameters(cmbMethod.Text.Trim());
+            ManagementBaseObject inParams = mgmtClass.GetMethodParameters(cmbMethod.Text.Trim());
             cmbIN.Items.Clear();
             txtIN.Text = "";
             txtIN.Update();
-            // Enumarate the Properties and poplulate the Listbox if the current method have one or more 
-            // paramaeters
-            if (inparams != null)
+            // Enumerate the Properties and populate the Listbox if the current method has one or more parameters
+            if (inParams != null)
             {
-                foreach (PropertyData md in inparams.Properties)
+                foreach (PropertyData md in inParams.Properties)
                 {
                     cmbIN.Items.Add(md.Name);
                 }
@@ -1524,14 +1579,14 @@ namespace WMI_Tester
             }
             else if (cmbMethod.Text.Trim() == "UpdateFirmware")
             {
-                if (Dns.GetHostName().ToString().ToUpper() == strComputer.ToUpper() |
-                    strComputer.ToUpper() == "LOCALHOST" |
-                    strComputer == "127.0.0.1" |
+                if (Dns.GetHostName().ToUpper() == strComputer.ToUpper() ||
+                    strComputer.ToUpper() == "LOCALHOST" ||
+                    strComputer == "127.0.0.1" ||
                     strComputer == ".")
                 {
                     openFileDialogMain.Filter = "DAT files (*.DAT)|*.DAT|All files (*.*)|*.*";
-                    // Check if the Configuration file path exsist and set the default path to it. 
-                    // If the Configuration file path is not available set default path to current directory
+                // Check if the configuration file path exists and set the default path to it.
+                    // If the configuration file path is not available, set default path to current directory
                     if (System.IO.Directory.Exists(System.Environment.CurrentDirectory + "\\..\\Sample Firmware Files"))
                     {
                         openFileDialogMain.InitialDirectory = System.Environment.CurrentDirectory + "\\..\\Sample Firmware Files";
@@ -1543,7 +1598,7 @@ namespace WMI_Tester
                     openFileDialogMain.FilterIndex = 1;
                     openFileDialogMain.RestoreDirectory = true;
 
-                    // If user have selected a valid file and clicked OK button continue else exit event
+                    // If user has selected a valid file and clicked OK button continue, else exit event
                     if (openFileDialogMain.ShowDialog() == DialogResult.OK)
                     {
                         if (System.IO.File.Exists(openFileDialogMain.FileName))
@@ -1569,6 +1624,9 @@ namespace WMI_Tester
             }
         }
 
+        /// <summary>
+        /// Clear UI controls.
+        /// </summary>
         private void ClearStatus()
         {
             lblCloneStatus.Text = "";
@@ -1578,7 +1636,10 @@ namespace WMI_Tester
             this.Update();
         }
 
-        // Retrieves parameters for cloning and quick setting
+        /// <summary>
+        /// Retrieves parameters for cloning and quick setting 
+        /// </summary>
+        /// <param name="inParameterMethod">Parameter method</param>
         private void RetrieveParameters(RetrieveMethod inParameterMethod)
         {
             Cursor.Current = Cursors.WaitCursor;        //Change Cursor Icon			
@@ -1593,19 +1654,19 @@ namespace WMI_Tester
             }
             try
             {
-                // Create a new ManagementObject based on the current Serial Number and the Part Numebr
-                ManagementObject o = new ManagementObject();
-                o.Scope = mgmtScope;
-                o.Path = new ManagementPath("Symbol_BarcodeScanner.PartNumber='" + strPartNumber + "',SerialNumber='" + strSerialNumber + "'");
+                // Create a new ManagementObject based on the current Serial Number and Part Number
+                ManagementObject mgmtObject = new ManagementObject();
+                mgmtObject.Scope = mgmtScope;
+                mgmtObject.Path = new ManagementPath("Symbol_BarcodeScanner.PartNumber='" + strPartNumber + "',SerialNumber='" + strSerialNumber + "'");
 
-                // Check if the SerialNumber is equalant (Used to create an exception if the WMI Path is invalid)
-                // The exception is handled below
-                if (o["SerialNumber"].ToString() == strSerialNumber)
+                // Check if the SerialNumber is equivalent (used to raise an exception if the WMI Path is invalid);
+                // the exception is handled below
+                if (mgmtObject["SerialNumber"].ToString() == strSerialNumber)
                 {
                     // Create ManagementBaseObject and get the parameters to the Method "GetAllAttributes"
-                    ManagementBaseObject inParams = o.GetMethodParameters("GetAllAttributes");
+                    ManagementBaseObject inParams = mgmtObject.GetMethodParameters("GetAllAttributes");
                     // Create ManagementBaseObject and store the result from the InvokeMethod for "GetAllAttributes"
-                    ManagementBaseObject outparams = o.InvokeMethod("GetAllAttributes", inParams, null);
+                    ManagementBaseObject outparams = mgmtObject.InvokeMethod("GetAllAttributes", inParams, null);
 
                     if (outparams != null)
                     {
@@ -1634,12 +1695,12 @@ namespace WMI_Tester
                         attributeList = "<attrib_list>" + attributeList + "</attrib_list>";
 
                         // Create ManagementBaseObject and get the parameters to the Method "GetAttributes"
-                        inParams = o.GetMethodParameters("GetAttributes");
+                        inParams = mgmtObject.GetMethodParameters("GetAttributes");
                         // Fill the Parameter "attNumberList" with the attributeList string
                         inParams["attNumberList"] = attributeList;
 
                         // Invoke the "GetAttributes" Method and save the result to a new ManagementBaseObject
-                        outparams = o.InvokeMethod("GetAttributes", inParams, null);
+                        outparams = mgmtObject.InvokeMethod("GetAttributes", inParams, null);
                         if (outparams != null)
                         {
                             // Create Temporary XML File and Write the Attributes of the return ManagementBaseObject to it
@@ -1659,14 +1720,14 @@ namespace WMI_Tester
                             cmbQuickSet.Items.Clear();
                             cmbQuickSetData.Items.Clear();
                             bool blnBluetoothPinCode = false;
-                            foreach (DataRow dr in dsAttr.Tables[0].Select("permission='RWP' OR permission='RW'"))
+                            foreach (DataRow dataRowAttributes in dsAttr.Tables[0].Select("permission='RWP' OR permission='RW'"))
                             {
                                 // Workaround: To remove the 392/552 Attribute IDs from the query. (Bug)
                                 /*if (chkTestMode.Checked == true && dr["id"].ToString().Equals("392"))
                                 {
                                     continue;
                                 }*/
-                                if (dr["id"].ToString().Equals("552"))
+                                if (dataRowAttributes["id"].ToString().Equals("552"))
                                 {
                                     blnBluetoothPinCode = true;
                                     continue;
@@ -1674,22 +1735,22 @@ namespace WMI_Tester
 
                                 // Add the Attribute to the Quick Parameter Set Combobox if the data type is not
                                 // "A" which represent ADF Rules (Cannot be set using WMI Codes)
-                                if (!dr["datatype"].ToString().Equals("A"))
+                                if (!dataRowAttributes["datatype"].ToString().Equals("A"))
                                 {
-                                    if (dr["name"].ToString().Length > 3)
+                                    if (dataRowAttributes["name"].ToString().Length > 3)
                                     {
-                                        cmbQuickSet.Items.Add(dr["name"].ToString().Substring(1, dr["name"].ToString().Length - 2));
+                                        cmbQuickSet.Items.Add(dataRowAttributes["name"].ToString().Substring(1, dataRowAttributes["name"].ToString().Length - 2));
                                     }
                                     else
                                     {
-                                        cmbQuickSet.Items.Add(dr["id"].ToString());
+                                        cmbQuickSet.Items.Add(dataRowAttributes["id"].ToString());
                                     }
                                     // Add a entry to the hidden data combo box with the data type and the ID of the attribute 
-                                    cmbQuickSetData.Items.Add(dr["datatype"].ToString() + "-" + dr["id"].ToString() + "_" + dr["value"].ToString());
+                                    cmbQuickSetData.Items.Add(dataRowAttributes["datatype"].ToString() + "-" + dataRowAttributes["id"].ToString() + "_" + dataRowAttributes["value"].ToString());
                                 }
                                 // Append to the attributeList string all the Attribute ID's with ("permission='RWP' OR permission='RW'")
                                 // for the currently selected WMI scanner
-                                attributeList += dr["id"].ToString() + ",";
+                                attributeList += dataRowAttributes["id"].ToString() + ",";
                             }
                             if (inParameterMethod == RetrieveMethod.Clone)
                             {
@@ -1703,12 +1764,12 @@ namespace WMI_Tester
                                 attributeList = "<attrib_list>" + attributeList + "</attrib_list>";
 
                                 // Create ManagementBaseObject and get the parameters to the Method "GetAttributes"
-                                inParams = o.GetMethodParameters("GetAttributes");
+                                inParams = mgmtObject.GetMethodParameters("GetAttributes");
                                 // Fill the Parameter "attNumberList" with the attributeList string
                                 inParams["attNumberList"] = attributeList;
 
-                                // Invoke the "GetAttributes" Method and save the result to a new ManaementBaseObject
-                                outparams = o.InvokeMethod("GetAttributes", inParams, null);
+                                // Invoke the "GetAttributes" Method and save the result to a new ManagementBaseObject
+                                outparams = mgmtObject.InvokeMethod("GetAttributes", inParams, null);
                                 if (outparams != null)
                                 {
                                     // Clear the Clipboard and save the output to the clipboard as a string
@@ -1721,7 +1782,7 @@ namespace WMI_Tester
                             // Update Management Textbox
                             txtOutMgmt.AppendText("\r\n\r\n-----------------------------------------------------------------------------------------------------------\r\n");
                             txtOutMgmt.AppendText("Serial Number\t: ");
-                            txtOutMgmt.AppendText(o["SerialNumber"].ToString());
+                            txtOutMgmt.AppendText(mgmtObject["SerialNumber"].ToString());
                             txtOutMgmt.AppendText("\r\nRetrieved " + (inParameterMethod == RetrieveMethod.Clone ? "all settings and " : "") + "quick parameter list");
                             txtOutMgmt.AppendText("\r\nReturn Value\t: ");
 
@@ -1731,7 +1792,7 @@ namespace WMI_Tester
                             {
                                 if (inParameterMethod == RetrieveMethod.Clone)
                                 {
-                                    txtOutMgmt.AppendText("\r\nInfo :\tRetieved All Data from the Scanner to the Clipboard.\r\n\tSelect a scanner and click Push to Clone");
+                                    txtOutMgmt.AppendText("\r\nInfo :\tRetrieved All Data from the Scanner to the Clipboard.\r\n\tSelect a scanner and click Push to Clone");
                                 }
                                 lblStatus.ForeColor = Color.Blue;
                                 lblStatus.Text = "Succeeded";
@@ -1759,9 +1820,9 @@ namespace WMI_Tester
                 lblStatus.ForeColor = Color.Red;
                 lblStatus.Text = "Failed";
             }
-            catch (XmlException err)
+            catch (XmlException ex)
             {
-                MessageBox.Show("Illegal Characters Found while Passing XML data sent from the scanner\r\nPlease remove, reattach the scanner and try again\r\n\r\n" + "Error :" + err.Message.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Illegal Characters Found while Passing XML data sent from the scanner\r\nPlease remove, reattach the scanner and try again\r\n\r\n" + "Error :" + ex.Message.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 lblStatus.ForeColor = Color.Red;
                 lblStatus.Text = "Failed";
             }
@@ -1773,33 +1834,34 @@ namespace WMI_Tester
             }
         }
 
-
-
+        /// <summary>
+        /// Execute WMI queries.
+        /// </summary>
         private void ExecuteWMI()
         {
             Cursor.Current = Cursors.WaitCursor;
             try
             {
-                // Create a new ManagementObject based on the current Serial Number and the Part Numebr
-                ManagementObject o = new ManagementObject();
-                o.Scope = mgmtScope;
-                o.Path = new ManagementPath("Symbol_BarcodeScanner.PartNumber='" + strPartNumber + "',SerialNumber='" + strSerialNumber + "'");
+                // Create a new ManagementObject based on the current Serial Number and Part Number
+                ManagementObject mgmtObject = new ManagementObject();
+                mgmtObject.Scope = mgmtScope;
+                mgmtObject.Path = new ManagementPath("Symbol_BarcodeScanner.PartNumber='" + strPartNumber + "',SerialNumber='" + strSerialNumber + "'");
 
-                // Check if the SerialNumber is equalant (Used to create an exception if the WMI Path is invalid)
-                // The exception is handled below
-                if (o["SerialNumber"].ToString() == strSerialNumber)
+                // Check if the SerialNumber is equivalent (used to raise an exception if the WMI Path is invalid);
+                // the exception is handled below
+                if (mgmtObject["SerialNumber"].ToString() == strSerialNumber)
                 {
                     // Update Management Textbox
                     txtOutMgmt.AppendText("\r\n\r\n-----------------------------------------------------------------------------------------------------------\r\n");
                     txtOutMgmt.AppendText("Part Number\t: ");
-                    txtOutMgmt.AppendText(o["PartNumber"].ToString());
+                    txtOutMgmt.AppendText(mgmtObject["PartNumber"].ToString());
                     txtOutMgmt.AppendText("\r\nSerial Number\t: ");
-                    txtOutMgmt.AppendText(o["SerialNumber"].ToString());
+                    txtOutMgmt.AppendText(mgmtObject["SerialNumber"].ToString());
                     txtOutMgmt.AppendText("\r\nMethod Invoked\t: ");
                     txtOutMgmt.AppendText(cmbMethod.Text.Trim());
 
                     // Get the Method's Parameters and populate the parameter with the text in the 'In' textbox
-                    ManagementBaseObject inParams = o.GetMethodParameters(cmbMethod.Text.Trim());
+                    ManagementBaseObject inParams = mgmtObject.GetMethodParameters(cmbMethod.Text.Trim());
                     if (inParams != null)
                     {
                         inParams[cmbIN.Text.Trim()] = txtIN.Text.Trim();
@@ -1808,23 +1870,20 @@ namespace WMI_Tester
                     }
 
                     // Invoke the method and save the result to a new ManaementBaseObject
-                    ManagementBaseObject outparams = o.InvokeMethod(cmbMethod.Text.Trim(), inParams, null);
+                    ManagementBaseObject outParams = mgmtObject.InvokeMethod(cmbMethod.Text.Trim(), inParams, null);
 
                     txtOutMgmt.AppendText("\r\nReturn Value\t: ");
 
                     // Check if an Output resulted from the Invoked Method
-                    if (outparams != null)
+                    if (outParams != null)
                     {
-                        string strRet = outparams["ReturnValue"].ToString();
+                        string strRet = outParams["ReturnValue"].ToString();
                         txtOutMgmt.AppendText(strRet);
                         // ReturnValue=0 means the method invoked succesfully
                         if (strRet.Equals("0"))     
                         {
-                            if (cmbMethod.Text.Trim() == "UpdateFirmware")
-                            {
-                                ;
-                            }
-                            else
+                            // Firmware update has been initiated; progress is reported via FirmwareUpdateEvent
+                            if (cmbMethod.Text.Trim() != "UpdateFirmware")
                             {
                                 lblExecStatus.ForeColor = Color.Blue;
                                 lblExecStatus.Text = "Succeeded";
@@ -1837,21 +1896,19 @@ namespace WMI_Tester
                         }
 
                         // Display all the return values to the Management Textbox except the ReturnValue Data
-                        foreach (PropertyData md in outparams.Properties)
+                        foreach (PropertyData md in outParams.Properties)
                         {
                             if (md.Name != "ReturnValue")
                             {
                                 txtOutMgmt.AppendText("\r\n");
                                 txtOutMgmt.AppendText(md.Name);
                                 txtOutMgmt.AppendText("\t:\r\n");
-
-
-                                    txtOutMgmt.AppendText(outparams[md.Name].ToString());
-                                }
-                            }
-                        }
-                    }
-                }
+                                txtOutMgmt.AppendText(outParams[md.Name].ToString());        
+                            }   
+                        }   
+                    }   
+                }    
+            }
             
             // ManagementException Exception Handler
             // Exception occurs if the Scanner is not connected to the system at the time command is executed.
@@ -1869,46 +1926,45 @@ namespace WMI_Tester
             txtOutMgmt.AppendText("\r\n-----------------------------------------------------------------------------------------------------------\r\n");
             Cursor.Current = Cursors.Arrow;
         }
-
        
-
+        /// <summary>
+        /// Open the 'attribute' dialog windows 
+        /// </summary>
         private void OpenPushWindow()
         {
-
             // Extract the Clipboard Data 
-            IDataObject iData = Clipboard.GetDataObject();
+            IDataObject objData = Clipboard.GetDataObject();
 
             // Validate the content in the clipboard to check if the content is text
-            if (iData.GetDataPresent(DataFormats.Text) == true)
+            if (objData.GetDataPresent(DataFormats.Text) == true)
             {
-                string ClipboardText = (string)iData.GetData(DataFormats.Text).ToString();
-                ClipboardText = ClipboardText.Replace("<name></name>", String.Empty);
-                ClipboardText = ClipboardText.Replace("<permission>RWP</permission>", String.Empty);
-                if (ClipboardText.Length > 13)
+                string strClipboardText = (string)objData.GetData(DataFormats.Text);
+                strClipboardText = strClipboardText.Replace("<name></name>", String.Empty);
+                strClipboardText = strClipboardText.Replace("<permission>RWP</permission>", String.Empty);
+                if (strClipboardText.Length > 13)
                 {
-                    // Create a new ManagementObject based on the current Serial Number and the Part Numebr
+                    // Create a new ManagementObject based on the current Serial Number and Part Number
 
                     // Validate the content in the clipboard to check if its in valid format
-                    if (ClipboardText.Substring(0, 13).Equals("<attrib_list>"))
+                    if (strClipboardText.Substring(0, 13).Equals("<attrib_list>"))
                     {
                         try
                         {
-
                             frmCloneWiz frmWiz = new frmCloneWiz();
                             frmWiz.SetScope(ref mgmtScope);
-                            for (int i = 0; i < serialCollection.Count; i++)
+                            for (int index = 0; index < serialCollection.Count; index++)
                             {
-                                frmWiz.chkLstScanners.Items.Add(partCollection[i] + "\\" + serialCollection[i]);
+                                frmWiz.chkLstScanners.Items.Add(partCollection[index] + "\\" + serialCollection[index]);
                             }
                             frmWiz.strWizModel = cmbModel.Text;
                             frmWiz.strWizComputer = strComputer;
-                            frmWiz.strParameters = ClipboardText;
+                            frmWiz.strParameters = strClipboardText;
                             frmWiz.ShowDialog(this);
                         }
                         // Generic Exception Handler
                         catch (Exception err)
                         {
-                            MessageBox.Show("Unknown Error: " + err.Message.ToString());
+                            MessageBox.Show("Unknown Error: " + err.Message);
                             lblCloneStatus.ForeColor = Color.Red;
                             lblCloneStatus.Text = "Failed";
                         }
@@ -1924,6 +1980,10 @@ namespace WMI_Tester
                 MessageBox.Show("Data in Clipboard is not an Attribute List.\nPlease Retrieve data and try again.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
+
+        /// <summary>
+        /// Save the settings to a file (XML, TXT or any other format).
+        /// </summary>
         private void SaveSettingsToFile()
         {
             saveFileDialogMain.Filter = "XML files (*.xml)|*.xml|txt files (*.txt)|*.txt|All files (*.*)|*.*";
@@ -1949,7 +2009,7 @@ namespace WMI_Tester
                 {
                     using (StreamWriter sw = new StreamWriter(saveFileDialogMain.FileName))
                     {
-                        sw.Write((string)iData.GetData(DataFormats.Text).ToString());
+                        sw.Write((string)iData.GetData(DataFormats.Text));
                     }
                 }
             }
@@ -1959,10 +2019,12 @@ namespace WMI_Tester
             }
         }
 
-
+        /// <summary>
+        /// Store scanner parameters.
+        /// </summary>
         private void QuickSetParameter()
         {
-            // Create a new ManagementObject based on the current Serial Number and the Part Numebr
+            // Create a new ManagementObject based on the current Serial Number and Part Number
             ManagementObject o = new ManagementObject();
             o.Scope = mgmtScope;
             o.Path = new ManagementPath("Symbol_BarcodeScanner.PartNumber='" +
@@ -1970,8 +2032,8 @@ namespace WMI_Tester
 
             try
             {
-                // Check if the SerialNumber is equalant (Used to create an exception if the WMI Path is invalid)
-                // The exception is handled below
+                // Check if the SerialNumber is equivalent (used to raise an exception if the WMI Path is invalid);
+                // the exception is handled below
                 if (o["SerialNumber"].ToString() == strSerialNumber)
                 {
                     // Update Management Textbox
@@ -2017,7 +2079,7 @@ namespace WMI_Tester
                             {
                                 lblQuickSetStatus.ForeColor = Color.Blue;
                                 lblQuickSetStatus.Text = "Succeeded";
-                                cmbQuickSetData.Items[cmbQuickSet.SelectedIndex] = tempPara.Substring(0, tempPara.IndexOf("_")) + "_" + cmbQuickSetVal.Text.ToString();
+                                cmbQuickSetData.Items[cmbQuickSet.SelectedIndex] = tempPara.Substring(0, tempPara.IndexOf("_")) + "_" + cmbQuickSetVal.Text;
                             }
                             else                        // Method failed
                             {
@@ -2041,70 +2103,83 @@ namespace WMI_Tester
                 lblQuickSetStatus.Text = "Failed";
             }
             // Generic Exception Handler
-            catch (Exception err)
+            catch (Exception ex)
             {
-                MessageBox.Show("Unknown Error: " + err.Message.ToString());
+                MessageBox.Show("Unknown Error: " + ex.Message);
                 lblQuickSetStatus.ForeColor = Color.Red;
                 lblQuickSetStatus.Text = "Failed";
             }
         }
 
-        // Disable all controls except groupBox1, and enable all
-        private void ControlFocus(bool blnEnable)
+        /// <summary>
+        /// Enable/Disable all the UI controls except WMI connect.
+        /// </summary>
+        /// <param name="bEnableStatus">Status of the control</param>
+        private void ControlFocus(bool bEnableStatus)
         {
             foreach (Control c in this.Controls)
             {
-                if (blnEnable == false)
+                if (bEnableStatus == false)
                 {
-                    if ((c.GetType() == typeof(System.Windows.Forms.GroupBox)) &
+                    if ((c.GetType() == typeof(System.Windows.Forms.GroupBox)) &&
                         c.Name != groupBoxConnect.Name)
                     {
-                        c.Enabled = blnEnable;
+                        c.Enabled = bEnableStatus;
                     }
                 }
                 else
                 {
                     if (c.GetType() == typeof(System.Windows.Forms.GroupBox))
                     {
-                        c.Enabled = blnEnable;
+                        c.Enabled = bEnableStatus;
                     }
                 }
             }
         }
 
-        // Enable or disable only given groupbox
-        private void ControlFocus(bool blnEnable, string selectGroupBox)
+        /// <summary>
+        /// Enable/Disable groupbox control of the UI.
+        /// </summary>
+        /// <param name="bEnableStatus">Status of the control</param>
+        /// <param name="strGroupBoxName">Name of the groupbox</param>
+        private void ControlFocus(bool bEnableStatus, string strGroupBoxName)
         {
             foreach (Control c in this.Controls)
             {
-                if ((c.GetType() == typeof(System.Windows.Forms.GroupBox)) &
-                   c.Name == selectGroupBox)
+                if ((c.GetType() == typeof(System.Windows.Forms.GroupBox)) &&
+                   c.Name == strGroupBoxName)
                 {
-                    c.Enabled = blnEnable;
+                    c.Enabled = bEnableStatus;
                 }
             }
         }
 
-
-        private void UpdateFirmwareDownloadProgress(string strIn)
+        /// <summary>
+        /// Scanner firmware update progress callback.
+        /// </summary>
+        /// <param name="strFirmwareProgress">Firmware update progress status string.</param>
+        private void UpdateFirmwareDownloadProgress(string strFirmwareProgress)
         {
             if (this.txtFirmwareProgress.InvokeRequired)
             {
                 SetTextCallback d = new SetTextCallback(UpdateFirmwareDownloadProgress);
-                this.BeginInvoke(d, new object[] { strIn });
+                this.BeginInvoke(d, new object[] { strFirmwareProgress });
             }
             else
             {
-                this.txtFirmwareProgress.Text = strIn;
+                this.txtFirmwareProgress.Text = strFirmwareProgress;
             }
         }
 
-        private void UpdateDiscoverStatus(string strIn)
+        /// <summary>
+        /// Updates the scanner discovery status label.
+        /// </summary>
+        /// <param name="strScannerDiscoveryStatus">Status message to display.</param>
+        private void UpdateDiscoverStatus(string strScannerDiscoveryStatus)
         {
-            this.lblDiscoverStatus.Text = strIn;
+            this.lblDiscoverStatus.Text = strScannerDiscoveryStatus;
             this.lblDiscoverStatus.Update();
         }
-
 
         /// <summary>
         /// DiscoveryEventHandler implements the call back functions, the 
@@ -2133,7 +2208,7 @@ namespace WMI_Tester
 
         /// <summary>
         /// FirmwareUpdateEventHandler implements the call back functions, the 
-        /// ManagementEventWatcher events would invoke
+        /// ManagementEventWatcher events would invoke.
         /// </summary>
         public class FirmwareUpdateEventHandler
         {
@@ -2186,8 +2261,5 @@ namespace WMI_Tester
 
             }
         }
-
-
-
     }
 }
