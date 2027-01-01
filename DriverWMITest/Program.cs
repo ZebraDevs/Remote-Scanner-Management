@@ -7,7 +7,7 @@ namespace WMI_Test
     static class Program
     {
         /// <summary>
-        /// The main entry poinWMIt for the application.
+        /// The main entry point for the WMI application.
         /// </summary>
         [STAThread]
         static void Main()
@@ -15,8 +15,8 @@ namespace WMI_Test
            Application.EnableVisualStyles();
            Application.SetCompatibleTextRenderingDefault(false);
 
-           DriverWMITestApp.instance = new DriverWMITestApp();
-           Application.Run(DriverWMITestApp.instance);
+           DriverWMITestApp.objAppRef = new DriverWMITestApp();
+           Application.Run(DriverWMITestApp.objAppRef);
         }
     }
 }

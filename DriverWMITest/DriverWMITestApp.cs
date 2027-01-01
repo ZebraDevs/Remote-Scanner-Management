@@ -14,6 +14,13 @@ namespace WMI_Test
 {
     public partial class DriverWMITestApp : Form
     {
+        private WqlEventQuery wmiEventQuery;
+        
+        private ManagementEventWatcher mgmtEventWatcher;
+
+        private RSMDriverManagement rsmDriverManagementObject;
+
+        // Scanner host modes
         const String IBMHID = "XUA-45001-1";
         const String HIDKB = "XUA-45001-3";
         const String SNAPI_With_Iamging = "XUA-45001-9";
@@ -22,40 +29,64 @@ namespace WMI_Test
         const String USB_CDC = "XUA-45001-11";
         const String USB_SSI_CDC = "XUA-45001-14";
 
-        private RSMDriverManagement rsmDriverManagementObject;
+        // Scanner PNP event type values
+        const String PNP_EVENT_TYPE_ATTACHED = "0";
+        const String PNP_EVENT_TYPE_DETACHED = "1";
+
+        // Event handlers
         private ScannerPNPEventHandler pnpEventHandler;
-        static public DriverWMITestApp instance;
+        public static EventArrivedEventArgs scannerPNPEventArg;
+        private ManualResetEvent pollEvent = new ManualResetEvent(false);
+
+        static public DriverWMITestApp objAppRef;
         public String hostAutoSwitchingEnabled = String.Empty;
+        private String driverVersion = String.Empty;
+
+        public bool bIsDisplay = false;
+        public String[] inparams = new String[10];
+        internal int iSelectedIndex;
+        internal String strSelectedIndexValue;
 
         public DriverWMITestApp()
         {
             InitializeComponent();            
         }
 
-        private void buttonConnectDW_Click(object sender, EventArgs e)
+        /// <summary>
+        /// Connects to the WMI provider on the specified host, starts the driver service if needed,
+        /// reads RSMDriver properties, and sets up the management tab page.
+        /// </summary>
+        /// <param name="sender">The btnConnectWMIDriver button that was clicked.</param>
+        /// <param name="e">Standard event arguments.</param>
+        private void btnConnectWMIDriver_Click(object sender, EventArgs e)
         {
-            labelConnetionStatusDW.Text = String.Empty;
-         
+            lblDriverWMIConnectStatus.Text = String.Empty;
+
+            // Stop and dispose any watcher left over from a previous connection
+            // to avoid leaking the old subscription and double-firing events on reconnect.
+            if (mgmtEventWatcher != null)
+            {
+                mgmtEventWatcher.Stop();
+                mgmtEventWatcher.Dispose();
+                mgmtEventWatcher = null;
+            }
+            chkPNPEventsCapture.Checked = false;
+            chkPNPEventsCapture.Enabled = false;
+
             ConnectionOptions options = new ConnectionOptions();
             options.Authentication = AuthenticationLevel.Packet;
             options.Impersonation = ImpersonationLevel.Impersonate;
             options.EnablePrivileges = true;
 
-            listBoxPropertiesDW.Items.Clear();
-            textBoxIPAddressDW.Text = textBoxIPAddressDW.Text.Trim().Equals("") ? "." : textBoxIPAddressDW.Text.Trim();
+            lstWMIPorpertyList.Items.Clear();
+            txtHostIP.Text = txtHostIP.Text.Trim().Equals("") ? "." : txtHostIP.Text.Trim();
 
             rsmDriverManagementObject = new RSMDriverManagement();
-            rsmDriverManagementObject.mgmtScope = new ManagementScope("\\\\" + textBoxIPAddressDW.Text + "\\root\\CIMV2", options);
-
-            RSMDriverManagement serviceManagementObject = new RSMDriverManagement();
-            serviceManagementObject.mgmtScope = new ManagementScope("\\\\" + textBoxIPAddressDW.Text + "\\root\\CIMV2", options);
-
+            rsmDriverManagementObject.mgmtScope = new ManagementScope("\\\\" + txtHostIP.Text + "\\root\\CIMV2", options);
 
             try
             {
-                labelConnetionStatusDW.Text = String.Empty;
                 rsmDriverManagementObject.mgmtScope.Connect();
-                serviceManagementObject.mgmtScope.Connect();
             }
             catch (Exception)
             {
@@ -65,7 +96,7 @@ namespace WMI_Test
                 + "- Firewall group policies of remote host may not be configured";
                 string errcap = "Connection Error";
                 MessageBox.Show(errmsg, errcap, MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
-                labelConnetionStatusDW.Text = "Not Connected";
+                lblDriverWMIConnectStatus.Text = "Not Connected";
                 this.Update();
                 Cursor.Current = Cursors.Arrow;
                 return;
@@ -73,16 +104,16 @@ namespace WMI_Test
 
             try
             {
-                serviceManagementObject.objSearcher = new ManagementObjectSearcher(serviceManagementObject.mgmtScope,
+                ManagementObjectSearcher serviceSearcher = new ManagementObjectSearcher(rsmDriverManagementObject.mgmtScope,
                 new WqlObjectQuery("SELECT * FROM Win32_Service"));
 
-                foreach (ManagementObject mo in serviceManagementObject.objSearcher.Get())
+                foreach (ManagementObject mo in serviceSearcher.Get())
                 {
                     String name = mo["Name"].ToString();
                     String state = mo["State"].ToString();
                     if (name == "rsmdriverproviderservice" && state != "Running")
                     {
-                        ManagementBaseObject output = mo.InvokeMethod("StartService",null,null);
+                        mo.InvokeMethod("StartService", null, null);
                     }
                 }
                                 
@@ -94,36 +125,49 @@ namespace WMI_Test
                 //Update RSMDriver properties
                 foreach (ManagementObject mo in rsmDriverManagementObject.objSearcher.Get())
                 {
-                    String version = mo["version"].ToString();
-                    hostAutoSwitchingEnabled = mo["HostAutoSwitchingEnabled"].ToString();
+                    driverVersion = mo["version"]?.ToString() ?? String.Empty;
+                    hostAutoSwitchingEnabled = mo["HostAutoSwitchingEnabled"]?.ToString() ?? String.Empty;
+                }
+
+                if (String.IsNullOrEmpty(driverVersion))
+                {
+                    lblDriverWMIConnectStatus.Text = "Not Connected";
+                    MessageBox.Show(this,
+                        "Connected to the host but no RSMDriver instance was found, or the version property is missing.\n\n" +
+                        "Ensure the RSM Driver WMI provider is installed and running on the target host.",
+                        "RSMDriver Not Found", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+                    Cursor.Current = Cursors.Arrow;
+                    return;
                 }
                 
-                labelConnetionStatusDW.Text = "Connected";
+                lblDriverWMIConnectStatus.Text = "Connected";
                 InitDriverMgmntTabPage();
 
                 if ("TRUE" == hostAutoSwitchingEnabled.ToUpper())
                 {
-                    checkBox1.Checked = true;
+                    chkAutoSwitchHostMode.Checked = true;
                 }
- 
+
+                // Set up PNP event watcher only after a successful connection,
+                // then enable the capture checkbox now that the watcher is ready.
+                pnpEventHandler = new ScannerPNPEventHandler(ref objAppRef);
+                wmiEventQuery = new WqlEventQuery("SELECT * FROM ScannerPNPEvent");
+                mgmtEventWatcher = new ManagementEventWatcher(rsmDriverManagementObject.mgmtScope, wmiEventQuery);
+                mgmtEventWatcher.EventArrived += new EventArrivedEventHandler(pnpEventHandler.EventArrived);
+                mgmtEventWatcher.Stopped += new StoppedEventHandler(pnpEventHandler.StoppedEvent);
+                chkPNPEventsCapture.Enabled = true;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                labelConnetionStatusDW.Text = "Exception occurred. Please retry";
+                lblDriverWMIConnectStatus.Text = "Exception occurred. Please retry";
+                MessageBox.Show(this, "An error occurred while connecting: " + ex.Message, "Connection Error", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
             }
             Cursor.Current = Cursors.Arrow;
-
-            pnpEventHandler = new ScannerPNPEventHandler(ref instance);
-
-            //Setup to receive ScannerEvent
-            query = new WqlEventQuery("SELECT * FROM ScannerPNPEvent");
-            watcher = new ManagementEventWatcher(query);
-            watcher.EventArrived += new EventArrivedEventHandler(pnpEventHandler.EventArrived);
-            
         }
 
-        public static EventArrivedEventArgs scannerPNPEventArg;
-
+        /// <summary>
+        /// Scanner PNP event data
+        /// </summary>
         public void UpdateOnScannerPNPEvent()
         {
             String scannerClass = scannerPNPEventArg.NewEvent.Properties["__CLASS"].Value.ToString();
@@ -134,11 +178,11 @@ namespace WMI_Test
 
             textBoxEvents.Text += scannerClass;
             textBoxEvents.Text += "-";
-            if ("0" == eventType)
+            if (PNP_EVENT_TYPE_ATTACHED == eventType)
             {
                 textBoxEvents.Text += "Attached";
             }
-            else if ("1" == eventType)
+            else if (PNP_EVENT_TYPE_DETACHED == eventType)
             {
                 textBoxEvents.Text += "Detached";
             }
@@ -155,194 +199,75 @@ namespace WMI_Test
             textBoxManagementDataDW.Text += "\r\n";            
         }
 
-        //Method to find the name and type of RSMDriver method parameters
+        /// <summary>
+        /// Method to find the name and type of RSMDriver method parameters 
+        /// </summary>
         private void updateParameterList()
         {
             listBoxDW.Items.Clear();
-
-            ManagementBaseObject inparams = rsmDriverManagementObject.mgmtClass.GetMethodParameters(comboBoxMethodsDW.Text.Trim());
+            ManagementBaseObject inparams = rsmDriverManagementObject.mgmtClass.GetMethodParameters(cmbWMIMethodsList.Text.Trim());
 
             if (inparams != null)
             {
-                foreach (PropertyData md in inparams.Properties)
+                foreach (PropertyData propertyData in inparams.Properties)
                 {
-                    listBoxDW.Items.Add(md.Name + "= a value of type : " + md.Type);
+                    listBoxDW.Items.Add(propertyData.Name + "= a value of type : " + propertyData.Type);
                 }
             }
-    // ***************  Tharindu *************************************
-            
-            String selectedMethod = String.Empty;
-            selectedMethod = comboBoxMethodsDW.SelectedItem.ToString();
-                if (selectedMethod == "GetDeviceTopology")
-                {
-                    HideAllPannels();
-                }
-                else if (selectedMethod == "SwitchHostMode")
-                {
-                    HideAllPannels();
-                    pnlSwitchHostMode.Visible = true;
-                    cmbHostMode.SelectedIndex = 0;
-                    txtSwitchHostScannerID.Enabled = true; ;
-                }
-                else if (selectedMethod == "GetScannerCapabilityProfile")
-                {
-                    HideAllPannels();
-                    pnlScannerCapability.Visible = true;
-                }
-                else if (selectedMethod == "RebootScanner")
-                {
-                    HideAllPannels();
-                    pnlReboot.Visible = true;
-                }
-                else if (selectedMethod == "UpdateAttributeMetaFile")
-                {
-                    HideAllPannels();
-                    pnlAtributeMeta.Visible = true;
-                }
-                else if (selectedMethod == "SwitchCDCDevices")
-                {
-                    HideAllPannels();
-                    pnlSwitchHostMode.Visible = true;
-                    txtSwitchHostScannerID.Enabled = false;
-                    cmbHostMode.SelectedIndex = 2;
-                }
-                else
-                {
-                    HideAllPannels();
-                }
-            
 
-
-        }
-
-        private void HideAllPannels()
-        {
-            pnlReboot.Visible = false;
-            pnlSwitchHostMode.Visible = false;
-            pnlAtributeMeta.Visible = false;
-            pnlScannerCapability.Visible = false;
-        }
-
-   //***************************************************************
-
-        public bool InitDriverMgmntTabPage()
-        {
-            lock (this)
+            String strSelectedMethod = String.Empty;
+            strSelectedMethod = cmbWMIMethodsList.SelectedItem.ToString();
+            if (strSelectedMethod == "GetDeviceTopology")
             {
-                try
-                {
-                    comboBoxMethodsDW.Items.Clear();
-
-                    rsmDriverManagementObject.mgmtClass = new ManagementClass();
-                    rsmDriverManagementObject.mgmtClass.Scope = rsmDriverManagementObject.mgmtScope;
-                    rsmDriverManagementObject.mgmtClass.Path = new ManagementPath("RSMDriver");
-
-                    // Enumurate RSMDriver Management Class Methods and polutate the "Method" Listbox
-                    foreach (MethodData mm in rsmDriverManagementObject.mgmtClass.Methods)
-                    {
-                        if (mm.Name != "GetScannerCapabilityProfile")
-                        comboBoxMethodsDW.Items.Add(mm.Name);
-                    }
-                    comboBoxMethodsDW.SelectedIndex = 0;    
-
-                    // Enumurate Management class properties and populate the "Properties" Listbox
-                    foreach (PropertyData pp in rsmDriverManagementObject.mgmtClass.Properties)
-                    {
-                        listBoxPropertiesDW.Items.Add(pp.Name);
-                    }
-
-                    groupBoxExecDW.Enabled = true;
-                    groupBoxQuery.Enabled = true;
-                    checkBoxDW.Enabled = true;
-                    textBoxEvents.Enabled = true;
-                    checkBox1.Enabled = true;
-                    
-                    this.Update();
-                    return true;
-                }
-                catch (Exception)
-                {
-                    return false;
-                }
+                HideAllPannels();
             }
-        }
-
-        
-
-        WqlEventQuery query;
-        ManagementEventWatcher watcher;
-
-        private ManualResetEvent pollEvent = new ManualResetEvent(false);        
-
-        private void checkBox1_CheckedChanged(object sender, EventArgs e)
-        {
-            if (checkBoxDW.Checked)
+            else if (strSelectedMethod == "SwitchHostMode")
             {
-                watcher.Start();
+                HideAllPannels();
+                pnlSwitchHostMode.Visible = true;
+                cmbHostMode.SelectedIndex = 0;
+                txtSwitchHostScannerID.Enabled = true;
+            }
+            else if (strSelectedMethod == "GetScannerCapabilityProfile")
+            {
+                HideAllPannels();
+                pnlScannerCapability.Visible = true;
+            }
+            else if (strSelectedMethod == "RebootScanner")
+            {
+                HideAllPannels();
+                pnlReboot.Visible = true;
+            }
+            else if (strSelectedMethod == "UpdateAttributeMetaFile")
+            {
+                HideAllPannels();
+                pnlAtributeMeta.Visible = true;
+            }
+            else if (strSelectedMethod == "SwitchCDCDevices")
+            {
+                HideAllPannels();
+                pnlSwitchHostMode.Visible = true;
+                txtSwitchHostScannerID.Enabled = false;
+                cmbHostMode.SelectedIndex = 2;
             }
             else
             {
-                watcher.Stop();
-            }
-
-        }
-
-        private void button5_Click(object sender, EventArgs e)
-        {
-            textBoxManagementDataDW.Clear();
-            textBoxEvents.Clear();
-        }
-
-        private void buttonGetPropertyDW_Click(object sender, EventArgs e)
-        {
-            try
-            {
-                String selectedProperty;
-                if (null != listBoxPropertiesDW.SelectedItem)
-                {
-                    selectedProperty = listBoxPropertiesDW.SelectedItem.ToString().Trim();
-                }
-                else
-                {
-                    return;
-                }
-
-                ManagementObjectSearcher searcher =
-                    new ManagementObjectSearcher("root\\CIMV2",
-                    "SELECT * FROM RSMDriver");
-
-
-                foreach (ManagementObject queryObj in searcher.Get())
-                {
-                    textBoxManagementDataDW.AppendText("RSMDriver Instance Property:");
-                    textBoxManagementDataDW.AppendText(selectedProperty);
-                    textBoxManagementDataDW.AppendText(":");
-                    if (null != queryObj[selectedProperty])
-                    {
-                        textBoxManagementDataDW.AppendText(queryObj[selectedProperty].ToString());
-                    }
-                    textBoxManagementDataDW.AppendText("\r\n");
-                }
-            }
-            catch (ManagementException ex)
-            {
-                MessageBox.Show("An error occurred while querying for WMI data: " + ex.Message);
+                HideAllPannels();
             }
         }
         
+        /// <summary>
+        /// Invokes the GetDeviceTopology WMI method and displays the returned XML topology.
+        /// </summary>
         private void ExecuteGetDeviceTopology()
         {
             try
             {
-                ManagementObject classInstance =
-                    new ManagementObject("root\\CIMV2",
-                    "RSMDriver.Version='2.0.0.1'",
-                    null);
+                ManagementObject mgmtObject = new ManagementObject(rsmDriverManagementObject.mgmtScope,
+                    new ManagementPath("RSMDriver.Version='" + driverVersion + "'"), null);
 
-                // no method in-parameters to define
                 // Execute the method and obtain the return values.
-                ManagementBaseObject outParams =
-                    classInstance.InvokeMethod("GetDeviceTopology", null, null);
+                ManagementBaseObject outParams = mgmtObject.InvokeMethod("GetDeviceTopology", null, null);
                 
                 // List outParams
                 textBoxManagementDataDW.AppendText("Out parameters:");
@@ -352,34 +277,37 @@ namespace WMI_Test
                 textBoxManagementDataDW.AppendText("ReturnValue: \r\n----------------------------------\r\n" + outParams["ReturnValue"]);
                 textBoxManagementDataDW.AppendText("\r\n");
             }
-            catch (ManagementException err)
+            catch (ManagementException ex)
             {
-                MessageBox.Show("An error occurred while trying to execute the WMI method: " + err.Message);
+                MessageBox.Show(this, "An error occurred while trying to execute the WMI method: " + ex.Message);
             }
         }
 
-/// <summary> (Tharindu)
-/// Generate a formated XMl from a unformated XML
-/// </summary>
-/// <param name="xml">Unformated XML</param>
-/// <returns>Formated XMl</returns>
+        /// <summary>
+        /// Formats an unformatted XML string with indentation.
+        /// </summary>
+        /// <param name="xml">Unformatted XML input.</param>
+        /// <returns>Indented XML string, or empty string if the input is invalid.</returns>
         private static string IndentXMLString(string xml)
         {
-            string outXml = string.Empty;
-            MemoryStream ms = new MemoryStream();
-            XmlTextWriter xtw = new XmlTextWriter(ms, Encoding.Unicode);
-            XmlDocument doc = new XmlDocument();
-
             try
             {
-                doc.LoadXml(xml);
-                xtw.Formatting = Formatting.Indented;
-                doc.WriteContentTo(xtw);
-                xtw.Flush();
+                XmlDocument xmlDoc = new XmlDocument();
+                xmlDoc.LoadXml(xml);
 
-                ms.Seek(0, SeekOrigin.Begin);
-                StreamReader sr = new StreamReader(ms);
-                return sr.ReadToEnd();
+                using (MemoryStream memoryStream = new MemoryStream())
+                using (XmlTextWriter xmlTextWriter = new XmlTextWriter(memoryStream, Encoding.Unicode))
+                {
+                    xmlTextWriter.Formatting = Formatting.Indented;
+                    xmlDoc.WriteContentTo(xmlTextWriter);
+                    xmlTextWriter.Flush();
+
+                    memoryStream.Seek(0, SeekOrigin.Begin);
+                    using (StreamReader sr = new StreamReader(memoryStream))
+                    {
+                        return sr.ReadToEnd();
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -388,30 +316,21 @@ namespace WMI_Test
             }
         }
 
-        private void ExecuteSwitcCDCDevices()
+        /// <summary>
+        /// Invokes the SwitchCDCDevices WMI method to switch all CDC-connected scanners to the selected host mode.
+        /// </summary>
+        private void ExecuteSwitchCDCDevices()
         {
             try
             {
-                ManagementObject classInstance =
-                    new ManagementObject("root\\CIMV2",
-                    "RSMDriver.Version='2.0.0.1'",
-                    null);
+                ManagementObject classInstance = new ManagementObject(rsmDriverManagementObject.mgmtScope,
+                    new ManagementPath("RSMDriver.Version='" + driverVersion + "'"), null);
 
                 // Obtain in-parameters for the method
-                ManagementBaseObject inParams =
-                    classInstance.GetMethodParameters("SwitchCDCDevices");
-
-
+                ManagementBaseObject inParams = classInstance.GetMethodParameters("SwitchCDCDevices");
 
                 inParams["IsPermanentChange"] = chkIsPermanant.Checked;
                 inParams["IsSilentSwitch"] = chkIsSilentSwitch.Checked;
-
-                StringBuilder sbSwitchingScanners = new StringBuilder();
-                //sbSwitchingScanners.Append("<scanner><scannerID>");
-                //sbSwitchingScanners.Append(txtSwitchHostScannerID.Text);
-                //sbSwitchingScanners.Append("</scannerID></scanner>");
-
-                //inParams["ScannerIdentity"] = sbSwitchingScanners.ToString();
 
                 switch (cmbHostMode.SelectedIndex)
                 {
@@ -438,11 +357,8 @@ namespace WMI_Test
                         break;
                 }
 
-                //******************************************************/
-
                 // Execute the method and obtain the return values.
-                ManagementBaseObject outParams =
-                    classInstance.InvokeMethod("SwitchCDCDevices", inParams, null);
+                ManagementBaseObject outParams = classInstance.InvokeMethod("SwitchCDCDevices", inParams, null);
 
                 // List outParams
                 textBoxManagementDataDW.AppendText("Out parameters:");
@@ -450,26 +366,24 @@ namespace WMI_Test
                 textBoxManagementDataDW.AppendText("ReturnValue: " + outParams["ReturnValue"]);
                 textBoxManagementDataDW.AppendText("\r\n");
             }
-            catch (ManagementException err)
+            catch (ManagementException ex)
             {
-                MessageBox.Show("An error occurred while trying to execute the WMI method: " + err.Message);
+                MessageBox.Show(this, "An error occurred while trying to execute the WMI method: " + ex.Message);
             }
         }
 
+        /// <summary>
+        /// Invokes the SwitchHostMode WMI method to switch the specified scanner to the selected host mode.
+        /// </summary>
         private void ExecuteSwitchHostMode()
         {
             try
             {
-                ManagementObject classInstance =
-                    new ManagementObject("root\\CIMV2",
-                    "RSMDriver.Version='2.0.0.1'",
-                    null);
+                ManagementObject mgmtObject = new ManagementObject(rsmDriverManagementObject.mgmtScope,
+                    new ManagementPath("RSMDriver.Version='" + driverVersion + "'"), null);
 
                 // Obtain in-parameters for the method
-                ManagementBaseObject inParams =
-                    classInstance.GetMethodParameters("SwitchHostMode");
-
-
+                ManagementBaseObject inParams = mgmtObject.GetMethodParameters("SwitchHostMode");
 
                inParams["IsPermanentChange"] = chkIsPermanant.Checked;
                inParams["IsSilentSwitch"] = chkIsSilentSwitch.Checked;
@@ -504,13 +418,10 @@ namespace WMI_Test
                    case 6:
                        inParams["TargetHostMode"] = USB_SSI_CDC;
                        break;
-               }
-
-            //******************************************************/
+                }
                 
                 // Execute the method and obtain the return values.
-                ManagementBaseObject outParams =
-                    classInstance.InvokeMethod("SwitchHostMode", inParams, null);
+                ManagementBaseObject outParams = mgmtObject.InvokeMethod("SwitchHostMode", inParams, null);
 
                 // List outParams
                 textBoxManagementDataDW.AppendText("Out parameters:");
@@ -518,37 +429,29 @@ namespace WMI_Test
                 textBoxManagementDataDW.AppendText("ReturnValue: " + outParams["ReturnValue"]);
                 textBoxManagementDataDW.AppendText("\r\n");
             }
-            catch (ManagementException err)
+            catch (ManagementException ex)
             {
-                MessageBox.Show("An error occurred while trying to execute the WMI method: " + err.Message);
+                MessageBox.Show(this, "An error occurred while trying to execute the WMI method: " + ex.Message);
             }
         }
 
+        /// <summary>
+        /// Invokes the GetScannerCapabilityProfile WMI method and displays the returned capability profile.
+        /// </summary>
         private void ExecuteGetScannerCapabilityProfile()
         {
             try
             {
-                ManagementObject classInstance =
-                    new ManagementObject("root\\CIMV2",
-                    "RSMDriver.Version='2.0.0.1'",
-                    null);
+                ManagementObject classInstance = new ManagementObject(rsmDriverManagementObject.mgmtScope,
+                    new ManagementPath("RSMDriver.Version='" + driverVersion + "'"), null);
 
                 // Obtain in-parameters for the method
-                ManagementBaseObject inParams =
-                    classInstance.GetMethodParameters("GetScannerCapabilityProfile");
-
-                // Add the input parameters.
-                //inParams["ScannerIdentity"] = inparams[0].Trim();
-
-                //************ Tharindu *************************************
+                ManagementBaseObject inParams = classInstance.GetMethodParameters("GetScannerCapabilityProfile");
 
                 inParams["ScannerIdentity"] = txtGetCapaScannerID.Text;
 
-
-                //***********************************************************
                 // Execute the method and obtain the return values.
-                ManagementBaseObject outParams =
-                    classInstance.InvokeMethod("GetScannerCapabilityProfile", inParams, null);
+                ManagementBaseObject outParams = classInstance.InvokeMethod("GetScannerCapabilityProfile", inParams, null);
 
                 // List outParams
                 textBoxManagementDataDW.AppendText("Out parameters[GetScannerCapabilityProfile]:");
@@ -556,24 +459,24 @@ namespace WMI_Test
                 textBoxManagementDataDW.AppendText("ReturnValue: " + outParams["ReturnValue"]);
                 textBoxManagementDataDW.AppendText("\r\n");
             }
-            catch (ManagementException err)
+            catch (ManagementException ex)
             {
-                MessageBox.Show("An error occurred while trying to execute the WMI method: " + err.Message);
+                MessageBox.Show(this, "An error occurred while trying to execute the WMI method: " + ex.Message);
             }
         }
 
+        /// <summary>
+        /// Invokes the RebootScanner WMI method for the specified scanner or group.
+        /// </summary>
         private void ExecuteRebootScanner()
         {
             try
             {
-                ManagementObject classInstance =
-                    new ManagementObject("root\\CIMV2",
-                    "RSMDriver.Version='2.0.0.1'",
-                    null);
+                ManagementObject mgmtObject = new ManagementObject(rsmDriverManagementObject.mgmtScope,
+                    new ManagementPath("RSMDriver.Version='" + driverVersion + "'"), null);
 
                 // Obtain in-parameters for the method
-                ManagementBaseObject inParams = classInstance.GetMethodParameters("RebootScanner");
-
+                ManagementBaseObject inParams = mgmtObject.GetMethodParameters("RebootScanner");
  
                 StringBuilder sbRebootScanners = new StringBuilder();
                 if (rbIndividual.Checked)
@@ -581,189 +484,334 @@ namespace WMI_Test
                     sbRebootScanners.Append("<scanner><scannerID>");
                     sbRebootScanners.Append(txtScannerID.Text);
                     sbRebootScanners.Append("</scannerID></scanner>");
-                    
                 }
                 if (rbGroup.Checked)
                 {
                     sbRebootScanners.Append("<scanner><group>*</group></scanner>");
-
                 }
                 inParams["ScannerIdentity"] = sbRebootScanners.ToString();
-
  
                 // Execute the method and obtain the return values.
-                ManagementBaseObject outParams =
-                    classInstance.InvokeMethod("RebootScanner", inParams, null);
+                ManagementBaseObject outParams = mgmtObject.InvokeMethod("RebootScanner", inParams, null);
 
                 // List outParams
                 textBoxManagementDataDW.AppendText("Out parameters[RebootScanner]:");
                 textBoxManagementDataDW.AppendText("ReturnValue: " + outParams["ReturnValue"]);
                 textBoxManagementDataDW.AppendText("\r\n");
             }
-            catch (ManagementException err)
+            catch (ManagementException ex)
             {
-                MessageBox.Show("An error occurred while trying to execute the WMI method: " + err.Message);
+                MessageBox.Show(this, "An error occurred while trying to execute the WMI method: " + ex.Message);
             }
         }
 
+        /// <summary>
+        /// Invokes the UpdateAttributeMetaFile WMI method with the selected attribute meta file path.
+        /// </summary>
         private void ExecuteUpdateAttributeMetaFile()
         {
             try
             {
-                ManagementObject classInstance =
-                    new ManagementObject("root\\CIMV2",
-                    "RSMDriver.Version='2.0.0.1'",
-                    null);
+                ManagementObject mgmtObject = new ManagementObject(rsmDriverManagementObject.mgmtScope,
+                    new ManagementPath("RSMDriver.Version='" + driverVersion + "'"), null);
 
                 // Obtain in-parameters for the method
-                ManagementBaseObject inParams = classInstance.GetMethodParameters("UpdateAttributeMetaFile");
+                ManagementBaseObject inParams = mgmtObject.GetMethodParameters("UpdateAttributeMetaFile");
                 inParams["AttributeMetaFilePath"] = txtAtribMetaPath.Text;
 
-                ManagementBaseObject outParams =
-                    classInstance.InvokeMethod("UpdateAttributeMetaFile", inParams, null);
+                ManagementBaseObject outParams = mgmtObject.InvokeMethod("UpdateAttributeMetaFile", inParams, null);
 
                 // List outParams
                 textBoxManagementDataDW.AppendText("Out parameters[UpdateAttributeMetaFile]:");
                 textBoxManagementDataDW.AppendText("ReturnValue: " + outParams["ReturnValue"]);
                 textBoxManagementDataDW.AppendText("\r\n");
             }
-            catch (ManagementException err)
+            catch (ManagementException ex)
             {
-                MessageBox.Show("An error occurred while trying to execute the WMI method: " + err.Message);
+                MessageBox.Show(this, "An error occurred while trying to execute the WMI method: " + ex.Message);
             }
-
         }
 
-        private void buttonExecuteDW_Click(object sender, EventArgs e)
+        /// <summary>
+        /// Populates the WMI methods and properties lists and enables the management controls.
+        /// </summary>
+        /// <returns><c>true</c> on success; <c>false</c> if an exception occurred.</returns>
+        public bool InitDriverMgmntTabPage()
         {
-            String selectedMethod=String.Empty;
+            lock (this)
+            {
+                try
+                {
+                    cmbWMIMethodsList.Items.Clear();
+
+                    rsmDriverManagementObject.mgmtClass = new ManagementClass();
+                    rsmDriverManagementObject.mgmtClass.Scope = rsmDriverManagementObject.mgmtScope;
+                    rsmDriverManagementObject.mgmtClass.Path = new ManagementPath("RSMDriver");
+
+                    // Enumerate RSMDriver Management Class Methods and populate the "Method" combo box
+                    foreach (MethodData mm in rsmDriverManagementObject.mgmtClass.Methods)
+                    {
+                        if (mm.Name != "GetScannerCapabilityProfile")
+                            cmbWMIMethodsList.Items.Add(mm.Name);
+                    }
+                    cmbWMIMethodsList.SelectedIndex = 0;
+
+                    // Enumerate Management class properties and populate the "Properties" list box
+                    foreach (PropertyData pp in rsmDriverManagementObject.mgmtClass.Properties)
+                    {
+                        lstWMIPorpertyList.Items.Add(pp.Name);
+                    }
+
+                    groupBoxExecDW.Enabled = true;
+                    groupBoxQuery.Enabled = true;
+                    // chkPNPEventsCapture is intentionally left disabled here;
+                    // it is enabled only after mgmtEventWatcher is successfully created.
+                    textBoxEvents.Enabled = true;
+                    chkAutoSwitchHostMode.Enabled = true;
+
+                    this.Update();
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Failed to initialise the management tab: " + ex.Message, "Initialisation Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Query WMI properties event 
+        /// </summary>
+        /// <param name="sender">The btnQueryProperty button that was clicked.</param>
+        /// <param name="e">Standard event arguments.</param>
+        private void btnQueryProperty_Click(object sender, EventArgs e)
+        {
             try
             {
-                if (null != comboBoxMethodsDW.SelectedItem)
+                String selectedProperty;
+                if (null != lstWMIPorpertyList.SelectedItem)
                 {
-                    selectedMethod = comboBoxMethodsDW.SelectedItem.ToString();
+                    selectedProperty = lstWMIPorpertyList.SelectedItem.ToString().Trim();
+                }
+                else
+                {
+                    return;
+                }
+
+                ManagementObjectSearcher mgmtObjectSearch = new ManagementObjectSearcher("root\\CIMV2", "SELECT * FROM RSMDriver");
+
+                foreach (ManagementObject queryObj in mgmtObjectSearch.Get())
+                {
+                    textBoxManagementDataDW.AppendText("RSMDriver Instance Property:");
+                    textBoxManagementDataDW.AppendText(selectedProperty);
+                    textBoxManagementDataDW.AppendText(":");
+                    if (null != queryObj[selectedProperty])
+                    {
+                        textBoxManagementDataDW.AppendText(queryObj[selectedProperty].ToString());
+                    }
+                    textBoxManagementDataDW.AppendText("\r\n");
+                }
+            }
+            catch (ManagementException ex)
+            {
+                MessageBox.Show(this, "An error occurred while querying for WMI data: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Query WMI methods event
+        /// </summary>
+        /// <param name="sender">The btnQueryMethod button that was clicked.</param>
+        /// <param name="e">Standard event arguments.</param>
+        private void btnQueryMethod_Click(object sender, EventArgs e)
+        {
+            String strWMIMethodSelected = String.Empty;
+            try
+            {
+                if (cmbWMIMethodsList.SelectedItem != null)
+                {
+                    strWMIMethodSelected = cmbWMIMethodsList.SelectedItem.ToString();
                 }
                 else
                 {
                     MessageBox.Show("Enter input");
                 }
 
-
-                if (selectedMethod == "GetDeviceTopology")
+                if (strWMIMethodSelected == "GetDeviceTopology")
                 {
                     ExecuteGetDeviceTopology();
                 }
-                else if (selectedMethod == "SwitchHostMode")
+                else if (strWMIMethodSelected == "SwitchHostMode")
                 {
                     ExecuteSwitchHostMode();
                 }
-                else if (selectedMethod == "SwitchCDCDevices")
+                else if (strWMIMethodSelected == "SwitchCDCDevices")
                 {
-                    ExecuteSwitcCDCDevices();
+                    ExecuteSwitchCDCDevices();
                 }
-                else if (selectedMethod == "GetScannerCapabilityProfile")
+                else if (strWMIMethodSelected == "GetScannerCapabilityProfile")
                 {
                     ExecuteGetScannerCapabilityProfile();
                 }
-                else if (selectedMethod == "RebootScanner")
+                else if (strWMIMethodSelected == "RebootScanner")
                 {
                     ExecuteRebootScanner();
                 }
-                else if (selectedMethod == "UpdateAttributeMetaFile")
+                else if (strWMIMethodSelected == "UpdateAttributeMetaFile")
                 {
                     ExecuteUpdateAttributeMetaFile();
                 }
             }
-            catch 
+            catch (Exception ex)
             {
-                MessageBox.Show("Check input");
+                MessageBox.Show(this, "An error occurred while executing the WMI method: " + ex.Message, "Execution Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        private void comboBoxMethodsDW_SelectedIndexChanged(object sender, EventArgs e)
+        /// <summary>
+        /// Selected WMI method changed event
+        /// </summary>
+        /// <param name="sender">The cmbWMIMethodsList combo box whose selected item changed.</param>
+        /// <param name="e">Standard event arguments.</param>
+        private void cmbWMIMethodsList_SelectedIndexChanged(object sender, EventArgs e)
         {
             updateParameterList();
         }
 
-        internal int selectedIndex;
-        internal String selectedIndexval;
-
+        /// <summary>
+        /// Opens the input parameter dialog when a method parameter entry is selected.
+        /// </summary>
+        /// <param name="sender">The listBoxDW list box whose selected item changed.</param>
+        /// <param name="e">Standard event arguments.</param>
         private void listBoxDW_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (null != this.listBoxDW.SelectedItem)
             {
-              //  IsDisplay = true;
-                selectedIndex = this.listBoxDW.SelectedIndex;
-                selectedIndexval = this.listBoxDW.SelectedItem.ToString();
+                iSelectedIndex = this.listBoxDW.SelectedIndex;
+                strSelectedIndexValue = this.listBoxDW.SelectedItem.ToString();
                 this.listBoxDW.SelectedItem = null;
                 InParamsDlg inparamDlg = new InParamsDlg(this);
-                //inparamDlg.Show();
-               // inparamDlg.formParent = this;
                 inparamDlg.ShowDialog();
-                //inparamDlg.Show();
-            }          
+            }
         }
 
-        public bool IsDisplay = false;
-
-        public String[] inparams = new String[10];
-
-        private void checkBox1_CheckedChanged_1(object sender, EventArgs e)
+        /// <summary>
+        /// Scanner host mode auto switching event
+        /// </summary>
+        /// <param name="sender">The chkAutoSwitchHostMode checkbox whose checked state changed.</param>
+        /// <param name="e">Standard event arguments.</param>
+        private void chkAutoSwitchHostMode_CheckedChanged(object sender, EventArgs e)
         {
+            if (rsmDriverManagementObject == null || rsmDriverManagementObject.mgmtScope == null
+                || !rsmDriverManagementObject.mgmtScope.IsConnected)
+            {
+                MessageBox.Show(this, "Not connected. Please connect to a host before changing this setting.",
+                    "Not Connected", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                // Revert the checkbox to its previous state without re-triggering this event
+                chkAutoSwitchHostMode.CheckedChanged -= chkAutoSwitchHostMode_CheckedChanged;
+                chkAutoSwitchHostMode.Checked = !chkAutoSwitchHostMode.Checked;
+                chkAutoSwitchHostMode.CheckedChanged += chkAutoSwitchHostMode_CheckedChanged;
+                return;
+            }
+
             try
             {
-                ManagementObjectSearcher searcher =
-                    new ManagementObjectSearcher("root\\CIMV2",
-                    "SELECT * FROM RSMDriver");
-
-                String selectedProperty = "HostAutoSwitchingEnabled";
-                Boolean setTrue = true;
+                // Use the already-connected scope so the update targets the correct host,
+                // not the local machine (which a plain namespace string would always do).
+                ManagementObjectSearcher searcher = new ManagementObjectSearcher(
+                    rsmDriverManagementObject.mgmtScope,
+                    new WqlObjectQuery("SELECT * FROM RSMDriver"));
+                const string selectedProperty = "HostAutoSwitchingEnabled";
 
                 foreach (ManagementObject queryObj in searcher.Get())
                 {
-                    if (checkBox1.Checked)
-                    {
-                        queryObj.SetPropertyValue(selectedProperty, setTrue);
-                        queryObj.Put();
-                    }
-                    else
-                    {
-                        setTrue = false;
-                        queryObj.SetPropertyValue(selectedProperty, setTrue);
-                        queryObj.Put();
-                    }
+                    queryObj.SetPropertyValue(selectedProperty, chkAutoSwitchHostMode.Checked);
+                    queryObj.Put();
                 }
             }
             catch (ManagementException ex)
             {
-                MessageBox.Show("An error occurred while querying for WMI data: " + ex.Message);
+                MessageBox.Show(this, "An error occurred while querying for WMI data: " + ex.Message);
             }
         }
 
-        // *********************** Tharindu ***************************************
+        /// <summary>
+        /// Starts or stops the PNP event watcher when the checkbox state changes.
+        /// </summary>
+        /// <param name="sender">The chkPNPEventsCapture checkbox whose checked state changed.</param>
+        /// <param name="e">Standard event arguments.</param>
+        private void chkPNPEventsCapture_CheckedChanged(object sender, EventArgs e)
+        {
+            if (mgmtEventWatcher == null)
+            {
+                // Watcher not yet initialised (should not be reachable because the
+                // checkbox is only enabled after a successful watcher creation).
+                chkPNPEventsCapture.Checked = false;
+                return;
+            }
+
+            if (chkPNPEventsCapture.Checked)
+            {
+                mgmtEventWatcher.Start();
+            }
+            else
+            {
+                mgmtEventWatcher.Stop();
+            }
+        }
+
+        /// <summary>
+        /// Main form load event
+        /// </summary>
+        /// <param name="sender">The DriverWMITestApp form being loaded.</param>
+        /// <param name="e">Standard event arguments.</param>
         private void DriverWMITestApp_Load(object sender, EventArgs e)
         {
             HideAllPannels();
         }
 
+        /// <summary>
+        /// Enable scanner ID text box for individual scanner event
+        /// </summary>
+        /// <param name="sender">The rbIndividual radio button whose checked state changed.</param>
+        /// <param name="e">Standard event arguments.</param>
         private void rbIndividual_CheckedChanged(object sender, EventArgs e)
         {
-            if (rbIndividual.Checked)
-            {
-                txtScannerID.Enabled = true;
-            }
-            else
-            {
-                txtScannerID.Enabled = false;
-            }
+            txtScannerID.Enabled = rbIndividual.Checked;
         }
 
+        /// <summary>
+        /// Select attribute meta file event
+        /// </summary>
+        /// <param name="sender">The btnBrowseAtribMeta button that was clicked.</param>
+        /// <param name="e">Standard event arguments.</param>
         private void btnBrowseAtribMeta_Click(object sender, EventArgs e)
         {
-            ofdAtribMeta.ShowDialog();
-            txtAtribMetaPath.Text = ofdAtribMeta.FileName;
-
+            openFileDialogAttribMetaFile.ShowDialog();
+            txtAtribMetaPath.Text = openFileDialogAttribMetaFile.FileName;
         }
-        // *********************************************************************
+
+        /// <summary>
+        /// Clear the output results event
+        /// </summary>
+        /// <param name="sender">The btnClear button that was clicked.</param>
+        /// <param name="e">Standard event arguments.</param>
+        private void btnClear_Click(object sender, EventArgs e)
+        {
+            textBoxManagementDataDW.Clear();
+            textBoxEvents.Clear();
+        }
+
+        /// <summary>
+        /// Hide all UI panels
+        /// </summary>
+        private void HideAllPannels()
+        {
+            pnlReboot.Visible = false;
+            pnlSwitchHostMode.Visible = false;
+            pnlAtributeMeta.Visible = false;
+            pnlScannerCapability.Visible = false;
+        }
      }
 }

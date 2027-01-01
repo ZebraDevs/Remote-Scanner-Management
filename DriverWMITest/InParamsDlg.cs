@@ -10,34 +10,49 @@ namespace WMI_Test
 {
     public partial class InParamsDlg : Form
     {
-        const String scannerIDXML = "<scanner><scannerID>10</scannerID></scanner>";
+        // Default scanner identity XML used as the pre-filled value for ScannerIdentity parameters.
+        // Scanner ID 1 is used as a representative example; the user can edit it before accepting.
+        const String strScannerIDXML = "<scanner><scannerID>1</scannerID></scanner>";
         public String inputVal;
         public DriverWMITestApp formParent;
+
+        /// <summary>
+        /// Initialises the input parameter dialog for the currently selected WMI method parameter.
+        /// Pre-fills the input box with a sample value where one is known.
+        /// </summary>
+        /// <param name="mainform">The main application form providing context about the selected method and parameter.</param>
         public InParamsDlg(DriverWMITestApp mainform)
         {
             InitializeComponent();
             formParent = mainform;
 
             inputVal = String.Empty;
-            int selectedIndex = formParent.selectedIndex;
+            int selectedIndex = formParent.iSelectedIndex;
 
-            String[] paramNameType = formParent.selectedIndexval.Split('=');
-            String sampleVal = String.Empty; ;
+            String[] paramNameType = formParent.strSelectedIndexValue.Split('=');
+            String sampleVal = String.Empty;
            
-            if ("GetDeviceTopology" == formParent.comboBoxMethodsDW.SelectedItem.ToString())
+            if ("GetDeviceTopology" == formParent.cmbWMIMethodsList.SelectedItem.ToString())
             {
-
+                // No input parameters required for GetDeviceTopology
             }
-            else if ("SwitchHostMode" == formParent.comboBoxMethodsDW.SelectedItem.ToString())
+            else if ("SwitchHostMode" == formParent.cmbWMIMethodsList.SelectedItem.ToString())
             {
                 if ("ScannerIdentity" == paramNameType[0])
                 {
-                    inputVal = scannerIDXML;
+                    inputVal = strScannerIDXML;
                     sampleVal = String.Empty;
                 }
                 else if ("TargetHostMode" == paramNameType[0])
                 {
-                    sampleVal = "Values: For IBMHID use XUA-45001-1,\n For HIDKB use XUA-45001-3";
+                    sampleVal = "Values:\n"
+                        + " IBMHID (XUA-45001-1)\n"
+                        + " HIDKB (XUA-45001-3)\n"
+                        + " IBMTT (XUA-45001-2)\n"
+                        + " SNAPI with imaging (XUA-45001-9)\n"
+                        + " SNAPI without imaging (XUA-45001-10)\n"
+                        + " USB CDC (XUA-45001-11)\n"
+                        + " USB SSI CDC (XUA-45001-14)";
                 }
                 else if ("IsSilentSwitch" == paramNameType[0])
                 {
@@ -49,44 +64,43 @@ namespace WMI_Test
                 }
 
             }
-            else if ("GetScannerCapabilityProfile" == formParent.comboBoxMethodsDW.SelectedItem.ToString())
+            else if ("GetScannerCapabilityProfile" == formParent.cmbWMIMethodsList.SelectedItem.ToString())
             {
-
+                // No input parameters required for GetScannerCapabilityProfile
             }
-            else if ("RebootScanner" == formParent.comboBoxMethodsDW.SelectedItem.ToString())
+            else if ("RebootScanner" == formParent.cmbWMIMethodsList.SelectedItem.ToString())
             {
                 if ("ScannerIdentity" == paramNameType[0])
                 {
-                    inputVal = scannerIDXML;
+                    inputVal = strScannerIDXML;
                     sampleVal = String.Empty;
                 }
-
             }
 
             this.richTextBox1.Text = inputVal;
-            this.labelInParamHelp.Text = formParent.selectedIndexval;
+            this.labelInParamHelp.Text = formParent.strSelectedIndexValue;
             this.labelInParamHelp.Text += "\r\n";
             this.labelInParamHelp.Text += sampleVal;
-
-        
         }
 
-        private void button1_Click(object sender, EventArgs e)
+        /// <summary>
+        /// Accepts the entered value, updates the parameter list on the main form, and closes the dialog.
+        /// </summary>
+        private void btnAccept_Click(object sender, EventArgs e)
         {
             try
             {
                 inputVal = this.richTextBox1.Text;
-                int selectedIndex = formParent.selectedIndex;
-                String selectedIndexVal = formParent.selectedIndexval;
+                int selectedIndex = formParent.iSelectedIndex;
+                String selectedIndexVal = formParent.strSelectedIndexValue;
                 formParent.listBoxDW.SelectedItem = null;
                 formParent.inparams[selectedIndex] = inputVal;
                 formParent.listBoxDW.Items.RemoveAt(selectedIndex);
                 formParent.listBoxDW.Items.Insert(selectedIndex, (selectedIndexVal.Split('=')[0] + "=" + inputVal));
-               // formParent.IsDisplay = false;
             }
             catch(Exception ex)
             {
-                MessageBox.Show(ex.Message);
+                MessageBox.Show(this, ex.Message);
             }
             finally
             {
@@ -94,11 +108,12 @@ namespace WMI_Test
             }
         }
 
-        private void button2_Click(object sender, EventArgs e)
+        /// <summary>
+        /// Cancels the input (discards any changes) and closes the dialog.
+        /// </summary>
+        private void btnClear_Click(object sender, EventArgs e)
         {
             this.Close();
         }
-
-        
     }
 }
